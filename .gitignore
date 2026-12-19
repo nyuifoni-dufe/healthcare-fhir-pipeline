@@ -1,0 +1,32 @@
+# Virtual environment
+.venv/
+
+# Environment variables and credentials
+.env
+
+# Python cache files
+__pycache__/
+*.pyc
+
+# PyCharm and VS Code settings
+.idea/
+.vscode/
+
+# Jupyter Notebook checkpoints
+.ipynb_checkpoints/
+
+# Test cache
+.pytest_cache/
+
+# Pipeline logs
+logs/*.log
+
+# Raw and generated healthcare data
+data/bronze/*
+data/staging/*
+data/silver/*
+data/verify/*
+data/gold/*
+
+# Preserve folder structure
+!.gitkeep

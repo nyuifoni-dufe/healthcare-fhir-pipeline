@@ -23,3 +23,36 @@ healthcare data into PostgreSQL for analytics and reporting.
 - Power BI
 - Git
 - Pytest
+## Source Data Discovery
+
+The Bronze dataset was explored using a reusable Python script
+that processes FHIR JSON bundles individually, aggregates
+resource counts, identifies unique patient IDs, handles
+file-level exceptions, and performs record count reconciliation.
+
+| Metric | Value |
+|---|---:|
+| Source JSON files | 114 |
+| Dataset size | 483.25 MiB |
+| Total FHIR entries | 161,528 |
+| Distinct resource types | 24 |
+| Unique patient IDs | 112 |
+| Core resource entries | 119,138 |
+| Failed files | 0 |
+| Unclassified entries | 0 |
+| Batch reconciliation | Passed |
+
+### Resource Inventory
+
+The resource inventory is available in
+`docs/resource_inventory.csv`.
+
+### Execution
+
+Process a sample of 10 files:
+
+    python scripts/explore_json.py --limit 10
+
+Process the complete dataset:
+
+    python scripts/explore_json.py

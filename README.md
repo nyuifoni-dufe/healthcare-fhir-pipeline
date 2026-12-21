@@ -56,3 +56,40 @@ Process a sample of 10 files:
 Process the complete dataset:
 
     python scripts/explore_json.py
+
+## Bronze to Staging Extraction
+
+Implemented a reusable two-pass Python extraction pipeline
+to process Synthea FHIR JSON bundles.
+
+### Extraction Features
+
+- Recursive JSON dictionary flattening.
+- JSON serialization of nested arrays.
+- Dynamic schema discovery.
+- Resource-based CSV generation.
+- File-by-file processing.
+- Source data lineage tracking.
+- Exception handling.
+- Independent record count reconciliation.
+
+### Extraction Results
+
+| Metric | Value |
+|---|---:|
+| Source files | 114 |
+| Source entries | 161,528 |
+| Staging records | 161,528 |
+| Staging tables | 24 |
+| Record count difference | 0 |
+| Independent reconciliation | Passed |
+
+### Execution
+
+Extract the complete dataset:
+
+    python scripts/json_to_table.py
+
+Verify staging tables:
+
+    python scripts/verify_staging.py

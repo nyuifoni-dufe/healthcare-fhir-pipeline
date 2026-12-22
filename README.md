@@ -93,3 +93,46 @@ Extract the complete dataset:
 Verify staging tables:
 
     python scripts/verify_staging.py
+
+## Staging Data Profiling
+
+Developed a reusable Python data profiling solution to assess
+the completeness, uniqueness, cardinality and observed data
+types of all staging tables.
+
+### Profiling Results
+
+| Metric | Value |
+|---|---:|
+| Tables profiled | 24 |
+| Records profiled | 161,528 |
+| Table columns profiled | 413 |
+| Missing resource IDs | 0 |
+| Duplicate resource IDs within tables | 0 |
+| Mixed-type columns detected | 0 |
+| Completely empty columns | 0 |
+
+### Profiling Reports
+
+- docs/column_profile.csv
+- docs/resource_id_profile.csv
+- docs/data_type_profile.csv
+
+### Key Findings
+
+- All resource IDs are populated and unique within their
+  respective tables.
+- Several fields have high missing-value percentages due to
+  optional or alternative FHIR attributes.
+- No mixed-type columns were detected by the profiling logic.
+- Further business and FHIR validation is required.
+
+### Execution
+
+Profile all staging tables:
+
+    python scripts/profile_data.py
+
+Profile an individual resource:
+
+    python scripts/profile_data.py --resource Patient

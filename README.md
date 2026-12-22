@@ -177,3 +177,53 @@ FHIR resource types based on source data profiling.
 - All tested Encounter references resolved successfully.
 - All EOB Claim references resolved successfully.
 - No Patient mismatches between linked Claims and EOB records.
+
+## Day 6 - Data Quality Rules and Relational Design
+
+**Status:** Completed
+
+### Objectives
+
+- Define general and resource-specific validation rules.
+- Establish error and warning severity classifications.
+- Validate cross-resource relationship consistency.
+- Investigate financial data quality patterns.
+- Create centralized validation configuration.
+- Design the initial Silver layer relational model.
+
+### Validation Results
+
+| Validation Category | Result |
+|---|---|
+| Clinical relationship consistency | PASSED |
+| Claim patient references | PASSED |
+| EOB patient and Claim references | PASSED |
+| Financial amount validation | PASSED |
+| Currency completeness | PASSED |
+| Financial date validation | PASSED |
+| Zero-payment investigation | COMPLETED |
+| Configuration syntax and loading | PASSED |
+| Entity relationship design | COMPLETED |
+
+### Key Findings
+
+- 83,446 clinical relationships were checked successfully.
+- No patient-encounter mismatches were detected.
+- No unresolved clinical encounter references were detected.
+- 28,032 financial resource records were profiled.
+- All monetary amounts were valid finite decimal values.
+- 6,468 zero-payment records were associated with
+  prescription claims.
+- Seven core resources were configured for Silver validation.
+
+### Deliverables
+
+- `docs/data_quality_rules.md`
+- `config/validation_rules.json`
+- `docs/entity_relationship_diagram.md`
+
+### Next Phase
+
+Implement reusable Python transformation and validation
+functions to produce validated Silver layer datasets and
+rejected records for investigation.

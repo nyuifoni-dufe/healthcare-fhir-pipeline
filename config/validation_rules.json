@@ -1,0 +1,286 @@
+{
+    "version": "1.0.0",
+    "fhir_version": "R4",
+    "description": "Healthcare FHIR pipeline validation configuration",
+
+    "validation_policy": {
+        "reject_on_error": true,
+        "retain_warnings": true,
+        "record_all_issues": true,
+        "preserve_source_lineage": true,
+        "reconcile_record_counts": true
+    },
+
+    "general_rules": {
+        "resource_id_field": "id",
+        "require_uuid": true,
+        "require_unique_id_within_resource": true,
+        "validate_resource_type": true,
+        "required_lineage_fields": [
+            "_source_file",
+            "_entry_index",
+            "_full_url"
+        ],
+        "reference_lookup_fields": [
+            "_source_file",
+            "_full_url"
+        ],
+        "minimum_entry_index": 0,
+        "require_timezone": true,
+        "require_accepted_parent": true
+    },
+
+    "processing_order": [
+        "Patient",
+        "Encounter",
+        "Observation",
+        "Condition",
+        "Procedure",
+        "Claim",
+        "ExplanationOfBenefit"
+    ],
+
+    "financial_rules": {
+        "allowed_currencies": ["USD"],
+        "allow_zero_payment": true,
+        "negative_amount_severity": "WARNING",
+        "incomplete_currency_pair_severity": "ERROR",
+        "require_finite_amount": true,
+        "preserve_decimal_precision": true
+    },
+
+    "resources": {
+
+        "Patient": {
+            "required_fields": [
+                "id",
+                "birthDate",
+                "gender"
+            ],
+            "allowed_gender": [
+                "male",
+                "female",
+                "other",
+                "unknown"
+            ],
+            "date_fields": ["birthDate"],
+            "optional_datetime_fields": [
+                "deceasedDateTime"
+            ],
+            "json_array_fields": [
+                "name",
+                "address",
+                "identifier",
+                "telecom",
+                "extension",
+                "communication"
+            ],
+            "multiple_birth_fields": [
+                "multipleBirthBoolean",
+                "multipleBirthInteger"
+            ],
+            "allow_future_birth_date": false
+        },
+
+        "Encounter": {
+            "required_fields": [
+                "id",
+                "subject.reference",
+                "status",
+                "class.code",
+                "period.start"
+            ],
+            "allowed_status": [
+                "planned",
+                "arrived",
+                "triaged",
+                "in-progress",
+                "onleave",
+                "finished",
+                "cancelled",
+                "entered-in-error",
+                "unknown"
+            ],
+            "excluded_status": ["entered-in-error"],
+            "observed_class_codes": [
+                "AMB",
+                "EMER",
+                "IMP",
+                "HH",
+                "VR"
+            ],
+            "unobserved_class_severity": "WARNING",
+            "references": {
+                "subject.reference": "Patient"
+            },
+            "start_field": "period.start",
+            "end_field": "period.end"
+        },
+
+        "Observation": {
+            "required_fields": [
+                "id",
+                "subject.reference",
+                "encounter.reference",
+                "status",
+                "code.coding",
+                "effectiveDateTime"
+            ],
+            "allowed_status": [
+                "registered",
+                "preliminary",
+                "final",
+                "amended",
+                "corrected",
+                "cancelled",
+                "entered-in-error",
+                "unknown"
+            ],
+            "excluded_status": ["entered-in-error"],
+            "references": {
+                "subject.reference": "Patient",
+                "encounter.reference": "Encounter"
+            },
+            "validate_patient_encounter_consistency": true,
+            "result_types": {
+                "numeric": [
+                    "valueQuantity.value"
+                ],
+                "coded": [
+                    "valueCodeableConcept.coding",
+                    "valueCodeableConcept.text"
+                ],
+                "string": [
+                    "valueString"
+                ]
+            },
+            "component_field": "component",
+            "maximum_top_level_result_types": 1,
+            "allow_component_only": true,
+            "missing_supported_result_severity": "WARNING"
+        },
+
+        "Condition": {
+            "required_fields": [
+                "id",
+                "subject.reference",
+                "encounter.reference",
+                "code.coding"
+            ],
+            "references": {
+                "subject.reference": "Patient",
+                "encounter.reference": "Encounter"
+            },
+            "validate_patient_encounter_consistency": true,
+            "clinical_status_field": "clinicalStatus.coding",
+            "verification_status_field": "verificationStatus.coding",
+            "excluded_verification_status": [
+                "entered-in-error"
+            ],
+            "start_field": "onsetDateTime",
+            "end_field": "abatementDateTime"
+        },
+
+        "Procedure": {
+            "required_fields": [
+                "id",
+                "subject.reference",
+                "encounter.reference",
+                "status",
+                "code.coding",
+                "performedPeriod.start"
+            ],
+            "allowed_status": [
+                "preparation",
+                "in-progress",
+                "not-done",
+                "on-hold",
+                "stopped",
+                "completed",
+                "entered-in-error",
+                "unknown"
+            ],
+            "excluded_status": ["entered-in-error"],
+            "references": {
+                "subject.reference": "Patient",
+                "encounter.reference": "Encounter"
+            },
+            "validate_patient_encounter_consistency": true,
+            "start_field": "performedPeriod.start",
+            "end_field": "performedPeriod.end"
+        },
+
+        "Claim": {
+            "required_fields": [
+                "id",
+                "patient.reference",
+                "status",
+                "type.coding",
+                "use",
+                "created"
+            ],
+            "allowed_status": [
+                "active",
+                "cancelled",
+                "draft",
+                "entered-in-error"
+            ],
+            "excluded_status": ["entered-in-error"],
+            "allowed_use": [
+                "claim",
+                "preauthorization",
+                "predetermination"
+            ],
+            "references": {
+                "patient.reference": "Patient"
+            },
+            "amount_field": "total.value",
+            "currency_field": "total.currency",
+            "zero_amount_severity": "WARNING",
+            "start_field": "billablePeriod.start",
+            "end_field": "billablePeriod.end"
+        },
+
+        "ExplanationOfBenefit": {
+            "required_fields": [
+                "id",
+                "patient.reference",
+                "claim.reference",
+                "status",
+                "type.coding",
+                "use",
+                "outcome",
+                "created"
+            ],
+            "allowed_status": [
+                "active",
+                "cancelled",
+                "draft",
+                "entered-in-error"
+            ],
+            "excluded_status": ["entered-in-error"],
+            "allowed_use": [
+                "claim",
+                "preauthorization",
+                "predetermination"
+            ],
+            "allowed_outcome": [
+                "queued",
+                "complete",
+                "error",
+                "partial"
+            ],
+            "warning_outcome": ["error"],
+            "references": {
+                "patient.reference": "Patient",
+                "claim.reference": "Claim"
+            },
+            "validate_patient_claim_consistency": true,
+            "amount_field": "payment.amount.value",
+            "currency_field": "payment.amount.currency",
+            "start_field": "billablePeriod.start",
+            "end_field": "billablePeriod.end",
+            "allow_zero_payment": true
+        }
+    }
+}

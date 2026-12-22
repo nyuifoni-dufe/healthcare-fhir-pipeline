@@ -136,3 +136,44 @@ Profile all staging tables:
 Profile an individual resource:
 
     python scripts/profile_data.py --resource Patient
+
+## Source-to-Target Mapping and Data Dictionary
+
+Designed the target analytical data model for seven core
+FHIR resource types based on source data profiling.
+
+### Target Resources
+
+| Resource | Source records |
+| --- | ---: |
+| Patient | 112 |
+| Encounter | 7,548 |
+| Observation | 60,184 |
+| Condition | 4,017 |
+| Procedure | 19,245 |
+| Claim | 14,016 |
+| ExplanationOfBenefit | 14,016 |
+| **Total** | **119,138** |
+
+### Design Features
+
+- Source-to-target field mappings.
+- Proposed PostgreSQL data types.
+- Primary and foreign key definitions.
+- Nullable and required field definitions.
+- JSON array preservation.
+- Source data lineage.
+- Financial amount and currency handling.
+- Referential integrity assessment.
+
+### Documentation
+
+- `docs/source_to_target_mapping.md`
+- `docs/data_dictionary.md`
+
+### Reference Assessment Results
+
+- All tested Patient references resolved successfully.
+- All tested Encounter references resolved successfully.
+- All EOB Claim references resolved successfully.
+- No Patient mismatches between linked Claims and EOB records.

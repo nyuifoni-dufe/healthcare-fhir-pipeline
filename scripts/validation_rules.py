@@ -16,7 +16,7 @@ Purpose:
 # ==========================================================
 
 import json     # Read JSON configuration files
-import re
+import re       # Validate date and timestamp text patterns
 from pathlib import Path                 # Manage filesystem paths
 from uuid import UUID                    # Validate resource identifiers
 from collections import Counter          # Detect duplicate values

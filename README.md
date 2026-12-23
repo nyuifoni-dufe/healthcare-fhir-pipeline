@@ -251,3 +251,47 @@ rejected records for investigation.
 
 Week 1 successfully established the foundation for
 Silver layer transformation and automated validation.
+
+## Day 8 - Reusable Validation Framework
+
+**Status:** Completed
+
+### Objectives
+
+- Implement reusable validation functions.
+- Load centralized validation configuration.
+- Standardize validation issue reporting.
+- Implement error and warning handling.
+- Support common resource data quality checks.
+
+### Implemented Capabilities
+
+- Required field validation.
+- UUID and duplicate ID validation.
+- Date and timestamp validation.
+- Chronological validation.
+- Categorical value validation.
+- Integer, Boolean and decimal validation.
+- Monetary amount and currency validation.
+- Common resource validation.
+
+### Integration Test Results
+
+| Metric | Result |
+|---|---:|
+| Synthetic test records | 4 |
+| Accepted records | 1 |
+| Rejected records | 3 |
+| Validation issues | 9 |
+| Reconciliation | PASSED |
+| Integration assertions | PASSED |
+
+### Deliverables
+
+- `scripts/validation_rules.py`
+- `docs/validation_module.md`
+
+### Next Phase
+
+Transform Patient staging records into validated Silver
+datasets and capture rejected records in the Verify layer.

@@ -11,21 +11,21 @@
 ### Column Definitions
 
 | Column | PostgreSQL Type | Nullable | Key | Description |
-|---|---|---|---|---|
-| patient_id | UUID | No | PK | Unique patient identifier |
-| given_name | VARCHAR | Yes | | First official given name |
-| family_name | VARCHAR | Yes | | Official family name |
-| gender | VARCHAR | Yes | | Administrative gender |
-| birth_date | DATE | No* | | Date of birth |
-| deceased_datetime | TIMESTAMPTZ | Yes | | Recorded date and time of death |
-| city | VARCHAR | Yes | | Patient's city |
-| state | VARCHAR | Yes | | Patient's state |
-| country | VARCHAR | Yes | | Patient's country |
-| multiple_birth_boolean | BOOLEAN | Yes | | Boolean multiple-birth indicator |
-| multiple_birth_integer | INTEGER | Yes | | Multiple-birth order |
-| source_file | TEXT | No | | Original source filename |
-| source_entry_index | INTEGER | No | | Original bundle entry position |
-| source_full_url | TEXT | Yes | | Original FHIR reference identity |
+|---|---|----------|---|---|
+| patient_id | UUID | No       | PK | Unique patient identifier |
+| given_name | VARCHAR | Yes      | | First official given name |
+| family_name | VARCHAR | Yes      | | Official family name |
+| gender | VARCHAR | No       | | Administrative gender |
+| birth_date | DATE | No       | | Date of birth |
+| deceased_datetime | TIMESTAMPTZ | Yes      | | Recorded date and time of death |
+| city | VARCHAR | Yes      | | Patient's city |
+| state | VARCHAR | Yes      | | Patient's state |
+| country | VARCHAR | Yes      | | Patient's country |
+| multiple_birth_boolean | BOOLEAN | Yes      | | Boolean multiple-birth indicator |
+| multiple_birth_integer | INTEGER | Yes      | | Multiple-birth order |
+| source_file | TEXT | No       | | Original source filename |
+| source_entry_index | INTEGER | No       | | Original bundle entry position |
+| source_full_url | TEXT | No       | | Original FHIR reference identity |
 
 
 ## Encounter — Data Dictionary

@@ -295,3 +295,41 @@ Silver layer transformation and automated validation.
 
 Transform Patient staging records into validated Silver
 datasets and capture rejected records in the Verify layer.
+
+## Day 9 - Patient Resource Transformation
+
+**Status:** Completed
+
+### Activities
+
+- Implemented the Patient transformation pipeline.
+- Integrated reusable validation functions.
+- Extracted official Patient names.
+- Extracted selected address information.
+- Standardized demographic fields.
+- Validated multiple-birth representations.
+- Generated Silver, rejection and warning datasets.
+- Performed independent record and lineage reconciliation.
+
+### Transformation Results
+
+| Metric | Result |
+|---|---:|
+| Source records | 112 |
+| Accepted records | 112 |
+| Rejected records | 0 |
+| Warning records | 0 |
+| Silver columns | 14 |
+| Acceptance rate | 100% |
+| Independent reconciliation | PASSED |
+
+### Deliverables
+
+- `scripts/transform_patients.py`
+- `docs/patient_transformation.md`
+
+### Next Phase
+
+Encounter resource transformation and Patient
+reference resolution.
+

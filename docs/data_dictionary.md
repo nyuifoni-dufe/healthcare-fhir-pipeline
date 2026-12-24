@@ -117,6 +117,50 @@
 - Components must contain valid JSON arrays when present.
 - Source entry index must be non-negative.
 
+## Observation Components - Data Dictionary
+
+**Table:** `fhir.observation_components`
+
+**Grain:** One row per component within an Observation.
+
+### Column Definitions
+
+| Column | Data type | Nullable | Key | Description |
+|---|---|---|---|---|
+| `observation_id` | UUID | No | PK, FK | Parent Observation identifier |
+| `component_index` | INTEGER | No | PK | Original zero-based component position |
+| `code_coding` | JSONB | Yes | | Clinical component coding |
+| `code_text` | TEXT | Yes | | Component description |
+| `numeric_value` | NUMERIC | Yes | | Exact numeric measurement |
+| `numeric_unit` | VARCHAR | Yes | | Measurement unit |
+| `numeric_code` | VARCHAR | Yes | | Measurement unit code |
+| `numeric_system` | TEXT | Yes | | Measurement coding system |
+| `coded_value` | JSONB | Yes | | Coded clinical result |
+| `coded_value_text` | TEXT | Yes | | Coded result description |
+| `string_value` | TEXT | Yes | | Textual clinical result |
+
+### Relationships
+
+- Composite primary key: (`observation_id`, `component_index`)
+- Foreign key: `observation_id` references
+  `fhir.observations(observation_id)`.
+- One Observation can contain zero or more components.
+- Patient and Encounter relationships are inherited
+  through the parent Observation.
+- Source lineage is inherited through the parent Observation.
+
+### Validation Rules
+
+- Component primary keys must be unique.
+- Component indexes must be non-negative.
+- Parent Observation references must resolve successfully.
+- Components must contain clinical coding or descriptive text.
+- Each component must contain exactly one supported
+  result representation under the current project policy.
+- Numeric measurements must contain finite decimal values.
+- Missing measurement units generate validation warnings.
+- Invalid components cause parent Observation rejection.
+
 
 
 ## Condition — Data Dictionary

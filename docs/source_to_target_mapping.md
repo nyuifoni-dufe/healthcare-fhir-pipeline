@@ -105,6 +105,41 @@
 - Resolve Patient and Encounter references using source bundle information.
 - Preserve original source records in Bronze.
 
+## Observation Components - Source-to-Target Mapping
+
+- **Source:** `data/staging/Observation.csv`
+- **Source field:** `component`
+- **Target:** `data/silver/observation_components.csv`
+- **Database table:** `fhir.observation_components`
+- **Parent Observations:** 2,851
+- **Component records:** 25,622
+
+### Field Mappings
+
+| Source field | Target column | Transformation |
+|---|---|---|
+| `id` | `observation_id` | Normalize parent Observation UUID |
+| `component` array position | `component_index` | Generate zero-based component index |
+| `component.code.coding` | `code_coding` | Preserve clinical coding array |
+| `component.code.text` | `code_text` | Preserve clinical description |
+| `component.valueQuantity.value` | `numeric_value` | Convert to exact Decimal |
+| `component.valueQuantity.unit` | `numeric_unit` | Preserve measurement unit |
+| `component.valueQuantity.code` | `numeric_code` | Preserve measurement unit code |
+| `component.valueQuantity.system` | `numeric_system` | Preserve measurement coding system |
+| `component.valueCodeableConcept.coding` | `coded_value` | Preserve coded result array |
+| `component.valueCodeableConcept.text` | `coded_value_text` | Preserve coded result description |
+| `component.valueString` | `string_value` | Preserve textual result |
+
+### Mapping Notes
+
+- Generate one child record per source component.
+- Preserve the original component array position.
+- Retain original component JSON in the parent Observation.
+- Preserve numeric precision using Python Decimal.
+- Reject unsupported component result representations.
+- Reject the parent Observation when any component
+  contains a validation error.
+- Preserve source traceability through the parent Observation.
 
 ## Condition — Source-to-Target Mapping
 

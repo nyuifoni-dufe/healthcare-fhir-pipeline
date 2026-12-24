@@ -23,6 +23,8 @@ erDiagram
     ENCOUNTER ||--o{ OBSERVATION : contains
     ENCOUNTER ||--o{ CONDITION : records
     ENCOUNTER ||--o{ PROCEDURE : includes
+    
+    OBSERVATION ||--o{ OBSERVATION_COMPONENT : contains
 
     CLAIM ||--o{ EXPLANATION_OF_BENEFIT : references
 
@@ -40,6 +42,11 @@ erDiagram
         UUID patient_id FK
         UUID encounter_id FK
     }
+    
+    OBSERVATION_COMPONENT {
+    UUID observation_id PK, FK
+    INTEGER component_index PK
+}
 
     CONDITION {
         UUID condition_id PK
@@ -77,6 +84,21 @@ erDiagram
 | Claim | claims | 14,016 |
 | ExplanationOfBenefit | explanation_of_benefits | 14,016 |
 | **Total** | **7 Tables** | **119,138** |
+
+### Derived Relational Tables
+
+| Derived table | Parent resource | Records |
+|---|---|---:|
+| observation_components | Observation | 25,622 |
+
+The component table is derived from nested Observation
+arrays and is not an independent FHIR resource.
+
+The relational design now contains eight planned tables
+representing seven core FHIR resource types.
+
+Component source lineage is inherited through the
+parent Observation record.
 
 ## 4. Database Design Decisions
 

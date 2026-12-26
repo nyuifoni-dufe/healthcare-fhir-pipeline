@@ -172,21 +172,21 @@
 ### Column Definitions
 
 | Column | Data type | Nullable | Key | Description |
-| --- | --- | --- | --- | --- |
+| --- | --- |---| --- | --- |
 | `condition_id` | UUID | No | PK | Unique condition identifier |
 | `patient_id` | UUID | No | FK | Associated patient |
-| `encounter_id` | UUID | Yes | FK | Associated encounter |
+| `encounter_id` | UUID | No | FK | Associated encounter |
 | `category` | JSONB | Yes | | Condition categories |
 | `clinical_status` | JSONB | Yes | | Clinical status coding |
 | `verification_status` | JSONB | Yes | | Verification status coding |
-| `code_coding` | JSONB | Yes | | Clinical coding information |
+| `code_coding` | JSONB | No | | Clinical coding information |
 | `code_text` | TEXT | Yes | | Condition description |
 | `onset_datetime` | TIMESTAMPTZ | Yes | | Condition onset timestamp |
 | `abatement_datetime` | TIMESTAMPTZ | Yes | | Condition abatement timestamp |
 | `recorded_datetime` | TIMESTAMPTZ | Yes | | Condition recording timestamp |
 | `source_file` | TEXT | No | | Original JSON filename |
 | `source_entry_index` | INTEGER | No | | Source bundle entry position |
-| `source_full_url` | TEXT | Yes | | Original FHIR reference |
+| `source_full_url` | TEXT | No | | Original FHIR reference |
 
 ### Relationships
 
@@ -198,7 +198,7 @@
 
 - Condition ID must be valid and unique.
 - Patient reference must resolve successfully.
-- Encounter reference must resolve when provided.
+- Encounter reference is required and must resolve to an accepted Silver Encounter under current project rules.
 - Abatement datetime must not precede onset datetime when both are present.
 
 ---
@@ -212,12 +212,12 @@
 ### Column Definitions
 
 | Column | Data type | Nullable | Key | Description |
-| --- | --- | --- | --- | --- |
+| --- | --- |---| --- | --- |
 | `procedure_id` | UUID | No | PK | Unique procedure identifier |
 | `patient_id` | UUID | No | FK | Associated patient |
-| `encounter_id` | UUID | Yes | FK | Associated encounter |
+| `encounter_id` | UUID | No | FK | Associated encounter |
 | `status` | VARCHAR | No | | Procedure status |
-| `code_coding` | JSONB | Yes | | Clinical coding information |
+| `code_coding` | JSONB | No | | Clinical coding information |
 | `code_text` | TEXT | Yes | | Procedure description |
 | `start_datetime` | TIMESTAMPTZ | No | | Procedure start timestamp |
 | `end_datetime` | TIMESTAMPTZ | Yes | | Procedure end timestamp |
@@ -227,7 +227,7 @@
 | `reason_reference` | JSONB | Yes | | Referenced procedure reasons |
 | `source_file` | TEXT | No | | Original JSON filename |
 | `source_entry_index` | INTEGER | No | | Source bundle entry position |
-| `source_full_url` | TEXT | Yes | | Original FHIR reference |
+| `source_full_url` | TEXT | No | | Original FHIR reference |
 
 ### Relationships
 
@@ -239,7 +239,7 @@
 
 - Procedure ID must be valid and unique.
 - Patient reference must resolve successfully.
-- Encounter reference must resolve when provided.
+- Encounter reference is required and must resolve to an accepted Silver Encounter under current project rules.
 - End datetime must not precede start datetime.
 - Status must satisfy the approved value set.
 

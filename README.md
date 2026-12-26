@@ -414,3 +414,45 @@ result representation.
 
 Continue transforming additional core FHIR resources
 into validated relational Silver datasets.
+
+## Day 12 - Condition and Procedure Transformation
+
+**Status:** Completed
+
+### Activities
+
+- Implemented Condition and Procedure transformations.
+- Created reusable clinical transformation functions.
+- Validated Patient and Encounter foreign keys.
+- Validated clinical statuses and coding structures.
+- Validated clinical timestamps and chronology.
+- Preserved optional clinical fields.
+- Generated Silver, rejection and warning datasets.
+- Performed independent source-to-target verification.
+
+### Transformation Results
+
+| Metric | Condition | Procedure |
+|---|---:|---:|
+| Source records | 4,017 | 19,245 |
+| Accepted records | 4,017 | 19,245 |
+| Rejected records | 0 | 0 |
+| Validation errors | 0 | 0 |
+| Validation warnings | 0 | 0 |
+| Acceptance rate | 100% | 100% |
+| Independent verification | PASSED | PASSED |
+
+### Deliverables
+
+- `scripts/transform_conditions.py`
+- `scripts/transform_procedures.py`
+- `docs/condition_transformation.md`
+- `docs/procedure_transformation.md`
+- Updated data dictionary
+- Updated data quality rules
+
+### Next Phase
+
+Transform Claim and ExplanationOfBenefit resources,
+including financial amounts, currencies, billing periods
+and Claim relationships.

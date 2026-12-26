@@ -212,14 +212,14 @@ universal FHIR requirements.
 **Target:** `fhir.conditions`
 
 | Rule ID | Field | Validation rule | Severity |
-| --- | --- | --- | --- |
+| --- | --- |---| --- |
 | CON-001 | condition_id | Must be populated, valid and unique | ERROR |
 | CON-002 | patient_id | Must reference an accepted Patient record | ERROR |
-| CON-003 | encounter_id | Must reference an accepted Encounter when populated | ERROR |
+| CON-003 | encounter_id | Must reference an accepted Encounter | ERROR |
 | CON-004 | patient_id, encounter_id | Encounter must belong to the same patient | ERROR |
 | CON-005 | clinical_status | Must contain valid clinical status coding when populated | ERROR |
 | CON-006 | verification_status | Must contain valid verification status coding when populated | ERROR |
-| CON-007 | code_coding | Must contain a valid JSON array when populated | ERROR |
+| CON-007 | code_coding | Must contain a valid JSON array with atleast one populated clinical code | ERROR |
 | CON-008 | onset_datetime | Must contain a valid timestamp when populated | ERROR |
 | CON-009 | abatement_datetime | Must contain a valid timestamp when populated | ERROR |
 | CON-010 | recorded_datetime | Must contain a valid timestamp when populated | ERROR |
@@ -260,13 +260,13 @@ universal FHIR requirements.
 **Target:** `fhir.procedures`
 
 | Rule ID | Field | Validation rule | Severity |
-| --- | --- | --- | --- |
+| --- | --- |---| --- |
 | PRO-001 | procedure_id | Must be populated, valid and unique | ERROR |
 | PRO-002 | patient_id | Must reference an accepted Patient record | ERROR |
-| PRO-003 | encounter_id | Must reference an accepted Encounter when populated | ERROR |
+| PRO-003 | encounter_id | Must reference an accepted Encounter | ERROR |
 | PRO-004 | patient_id, encounter_id | Encounter must belong to the same patient | ERROR |
 | PRO-005 | status | Must contain an approved Procedure status | ERROR |
-| PRO-006 | code_coding | Must contain a valid JSON array when populated | ERROR |
+| PRO-006 | code_coding | Must contain a valid JSON array with atleast one populated clinical code | ERROR |
 | PRO-007 | start_datetime | Must contain a valid timezone-aware timestamp | ERROR |
 | PRO-008 | end_datetime | Must contain a valid timestamp when populated | ERROR |
 | PRO-009 | start_datetime, end_datetime | End datetime must not precede start datetime | ERROR |

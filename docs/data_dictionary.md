@@ -253,7 +253,7 @@
 ### Column Definitions
 
 | Column | Data type | Nullable | Key | Description |
-| --- | --- | --- | --- | --- |
+| --- | --- |---| --- | --- |
 | `claim_id` | UUID | No | PK | Unique claim identifier |
 | `patient_id` | UUID | No | FK | Associated patient |
 | `status` | VARCHAR | No | | Claim status |
@@ -275,7 +275,7 @@
 | `currency` | VARCHAR(3) | Yes | | Currency code |
 | `source_file` | TEXT | No | | Original JSON filename |
 | `source_entry_index` | INTEGER | No | | Source bundle entry position |
-| `source_full_url` | TEXT | Yes | | Original FHIR reference |
+| `source_full_url` | TEXT | No | | Original FHIR reference |
 
 ### Relationships
 
@@ -301,7 +301,7 @@
 ### Column Definitions
 
 | Column | Data type | Nullable | Key | Description |
-| --- | --- | --- | --- | --- |
+| --- | --- |---| --- | --- |
 | `eob_id` | UUID | No | PK | Unique benefit identifier |
 | `patient_id` | UUID | No | FK | Associated patient |
 | `claim_id` | UUID | No | FK | Associated claim |
@@ -325,7 +325,7 @@
 | `payment_currency` | VARCHAR(3) | Yes | | Payment currency code |
 | `source_file` | TEXT | No | | Original JSON filename |
 | `source_entry_index` | INTEGER | No | | Source bundle entry position |
-| `source_full_url` | TEXT | Yes | | Original FHIR reference |
+| `source_full_url` | TEXT | No | | Original FHIR reference |
 
 ### Relationships
 
@@ -341,3 +341,14 @@
 - Payment amounts must contain valid numeric values.
 - Currency must be valid when an amount is populated.
 - Billing end must not precede billing start.
+
+### Monetary Precision
+
+Monetary values are preserved using Python Decimal during
+transformation and will be stored using PostgreSQL NUMERIC.
+
+No rounding is performed in the Silver transformation.
+
+The source dataset contains payment amounts with more than
+two decimal places. Reporting-level currency rounding will
+be applied separately when required.

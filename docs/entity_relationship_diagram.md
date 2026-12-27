@@ -1,165 +1,312 @@
-# Healthcare FHIR Pipeline - Entity Relationship Diagram
+# Healthcare FHIR Pipeline - Final Entity Relationship Diagram
 
 ## 1. Overview
 
-This document describes the initial relational database
-design for the Healthcare FHIR Data Engineering Pipeline.
+This document defines the finalized PostgreSQL relational
+data model for the Healthcare FHIR Data Engineering Pipeline.
 
-The Silver layer transforms semi-structured FHIR resources
-into validated relational tables in PostgreSQL.
+- Database: healthcare_fhir_db
+- Schema: fhir
+- Core FHIR resource types: 7
+- Relational tables: 8
+- Total columns: 134
+- Expected database records: 144,760
+- Design status: Finalized
 
 ## 2. Entity Relationship Diagram
 
 ```mermaid
 erDiagram
 
-    PATIENT ||--o{ ENCOUNTER : has
-    PATIENT ||--o{ OBSERVATION : has
-    PATIENT ||--o{ CONDITION : has
-    PATIENT ||--o{ PROCEDURE : undergoes
-    PATIENT ||--o{ CLAIM : has
-    PATIENT ||--o{ EXPLANATION_OF_BENEFIT : has
+    PATIENTS ||--o{ ENCOUNTERS : has
+    PATIENTS ||--o{ OBSERVATIONS : has
+    PATIENTS ||--o{ CONDITIONS : has
+    PATIENTS ||--o{ PROCEDURES : undergoes
+    PATIENTS ||--o{ CLAIMS : has
+    PATIENTS ||--o{ EXPLANATION_OF_BENEFITS : has
 
-    ENCOUNTER ||--o{ OBSERVATION : contains
-    ENCOUNTER ||--o{ CONDITION : records
-    ENCOUNTER ||--o{ PROCEDURE : includes
-    
-    OBSERVATION ||--o{ OBSERVATION_COMPONENT : contains
+    ENCOUNTERS ||--o{ OBSERVATIONS : contains
+    ENCOUNTERS ||--o{ CONDITIONS : records
+    ENCOUNTERS ||--o{ PROCEDURES : includes
 
-    CLAIM ||--o{ EXPLANATION_OF_BENEFIT : references
+    OBSERVATIONS ||--o{ OBSERVATION_COMPONENTS : contains
+    CLAIMS ||--o{ EXPLANATION_OF_BENEFITS : references
 
-    PATIENT {
+    PATIENTS {
         UUID patient_id PK
+        VARCHAR gender
+        DATE birth_date
     }
 
-    ENCOUNTER {
+    ENCOUNTERS {
         UUID encounter_id PK
         UUID patient_id FK
+        VARCHAR status
+        TIMESTAMPTZ start_datetime
+        TIMESTAMPTZ end_datetime
     }
 
-    OBSERVATION {
+    OBSERVATIONS {
         UUID observation_id PK
         UUID patient_id FK
         UUID encounter_id FK
+        JSONB code_coding
+        NUMERIC numeric_value
+        TIMESTAMPTZ effective_datetime
     }
-    
-    OBSERVATION_COMPONENT {
-    UUID observation_id PK, FK
-    INTEGER component_index PK
-}
 
-    CONDITION {
+    OBSERVATION_COMPONENTS {
+        UUID observation_id PK, FK
+        INTEGER component_index PK
+        JSONB code_coding
+        NUMERIC numeric_value
+    }
+
+    CONDITIONS {
         UUID condition_id PK
         UUID patient_id FK
         UUID encounter_id FK
+        JSONB code_coding
+        TIMESTAMPTZ onset_datetime
+        TIMESTAMPTZ abatement_datetime
     }
 
-    PROCEDURE {
+    PROCEDURES {
         UUID procedure_id PK
         UUID patient_id FK
         UUID encounter_id FK
+        JSONB code_coding
+        TIMESTAMPTZ start_datetime
+        TIMESTAMPTZ end_datetime
     }
 
-    CLAIM {
+    CLAIMS {
         UUID claim_id PK
         UUID patient_id FK
+        JSONB claim_type
+        NUMERIC total_amount
+        VARCHAR currency
     }
 
-    EXPLANATION_OF_BENEFIT {
+    EXPLANATION_OF_BENEFITS {
         UUID eob_id PK
         UUID patient_id FK
         UUID claim_id FK
+        VARCHAR outcome
+        NUMERIC payment_amount
+        VARCHAR payment_currency
     }
 ```
 
-## 3. Core Resource Inventory
+The diagram displays key relationships and selected
+attributes. Complete column definitions are maintained
+in the data dictionary.
 
-| Resource | Target Table | Source Records |
-|---|---|---:|
-| Patient | patients | 112 |
-| Encounter | encounters | 7,548 |
-| Observation | observations | 60,184 |
-| Condition | conditions | 4,017 |
-| Procedure | procedures | 19,245 |
-| Claim | claims | 14,016 |
-| ExplanationOfBenefit | explanation_of_benefits | 14,016 |
-| **Total** | **7 Tables** | **119,138** |
+## 3. Table Grain and Record Inventory
 
-### Derived Relational Tables
+| Table | Grain | Records | Columns |
+|---|---|---:|---:|
+| patients | One row per patient | 112 | 14 |
+| encounters | One row per encounter | 7,548 | 14 |
+| observations | One row per observation | 60,184 | 20 |
+| observation_components | One row per observation component | 25,622 | 11 |
+| conditions | One row per condition | 4,017 | 14 |
+| procedures | One row per procedure | 19,245 | 15 |
+| claims | One row per claim | 14,016 | 22 |
+| explanation_of_benefits | One row per benefit resource | 14,016 | 24 |
+| Total | | 144,760 | 134 |
 
-| Derived table | Parent resource | Records |
-|---|---|---:|
-| observation_components | Observation | 25,622 |
+Observation components are derived records rather
+than independent FHIR source resources.
 
-The component table is derived from nested Observation
-arrays and is not an independent FHIR resource.
+## 4. Primary Key Design
 
-The relational design now contains eight planned tables
-representing seven core FHIR resource types.
-
-Component source lineage is inherited through the
-parent Observation record.
-
-## 4. Database Design Decisions
-
-- PostgreSQL is the relational database platform.
-- The fhir schema will contain the core Silver tables.
-- UUID values will be used as resource identifiers.
-- Primary keys will enforce resource uniqueness.
-- Foreign keys will enforce referential integrity.
-- JSONB will preserve selected nested FHIR structures.
-- NUMERIC will preserve monetary precision.
-- TIMESTAMPTZ will store timezone-aware timestamps.
-
-## 5. Source Lineage
-
-Each Silver record will preserve the following metadata:
-
-| Column | Description |
+| Table | Primary key |
 |---|---|
-| source_file | Original FHIR bundle filename |
-| source_entry_index | Resource position in the original bundle |
-| source_full_url | Original FHIR resource full URL |
+| patients | patient_id |
+| encounters | encounter_id |
+| observations | observation_id |
+| observation_components | observation_id, component_index |
+| conditions | condition_id |
+| procedures | procedure_id |
+| claims | claim_id |
+| explanation_of_benefits | eob_id |
 
-Source lineage supports traceability, troubleshooting,
-auditing and data reconciliation.
+Original FHIR UUIDs are preserved as natural resource
+identifiers.
 
-## 6. Relationship Consistency
+Observation components use a composite primary key
+consisting of the parent Observation identifier and
+the original zero-based component position.
 
-Foreign key existence alone does not guarantee that
-related resources belong to the same patient.
+## 5. Foreign Key Design
 
-The validation engine will verify the following:
+All resource tables other than patients and
+observation_components reference patients.
 
-- Observation patient matches Encounter patient.
-- Condition patient matches Encounter patient.
-- Procedure patient matches Encounter patient.
-- ExplanationOfBenefit patient matches Claim patient.
+Observation, Condition and Procedure resources also
+reference encounters.
 
-## 7. Resource Processing Order
+Observation components reference observations.
 
-1. Patient
-2. Encounter
-3. Observation
-4. Condition
-5. Procedure
-6. Claim
-7. ExplanationOfBenefit
+ExplanationOfBenefit resources reference claims.
 
-Parent resources must be validated before dependent
-resources are accepted into the Silver layer.
+All required relationships are enforced using
+non-null foreign key columns.
 
-## 8. Scope and Future Expansion
+## 6. Composite Relationship Constraints
 
-The initial relational model covers seven core FHIR
-resources representing 119,138 source records.
+Simple foreign keys verify parent existence.
+Composite foreign keys additionally enforce patient
+ownership consistency.
 
-The remaining 17 resource types will remain available
-in staging and can be incorporated into the relational
-model incrementally.
+### Parent Unique Constraints
 
-This diagram represents the initial key relationships.
-The complete column definitions are documented in the
-data dictionary and source-to-target mapping.
+- encounters: UNIQUE (encounter_id, patient_id)
+- claims: UNIQUE (claim_id, patient_id)
 
-**Design Status:** Initial Design Completed
+### Composite Foreign Keys
+
+| Child table | Foreign key columns | Parent table |
+|---|---|---|
+| observations | encounter_id, patient_id | encounters |
+| conditions | encounter_id, patient_id | encounters |
+| procedures | encounter_id, patient_id | encounters |
+| explanation_of_benefits | claim_id, patient_id | claims |
+
+All 97,462 composite relationships were independently
+verified with zero violations.
+
+The current dataset contains one EOB per Claim.
+The relational model permits multiple EOB resources
+per Claim.
+
+## 7. PostgreSQL Data Type Strategy
+
+| Data type | Purpose |
+|---|---|
+| UUID | Resource identifiers |
+| DATE | Calendar dates |
+| TIMESTAMPTZ | Timezone-aware timestamps |
+| NUMERIC | Exact financial amounts and measurements |
+| JSONB | Nested FHIR structures |
+| INTEGER | Entry and component indexes |
+| BOOLEAN | Logical indicators |
+| VARCHAR | Statuses and codes |
+| TEXT | Descriptions and references |
+
+Unconstrained NUMERIC is used to preserve original
+decimal precision.
+
+JSONB preserves nested data structures and supports
+future analytical queries. Original source formatting
+is retained in the Bronze layer.
+
+Nullable Silver CSV fields will be converted to SQL
+NULL during loading.
+
+## 8. Check Constraint Strategy
+
+The database will enforce:
+
+- Non-negative source entry indexes.
+- Non-negative Observation component indexes.
+- Allowed resource statuses and categorical values.
+- Valid chronological relationships.
+- Mutually exclusive multiple-birth representations.
+- Supported Observation result representations.
+- Complete monetary amount and currency pairs.
+- Supported currency codes.
+- Finite numeric values and JSON array structure.
+
+Warning-only validation rules remain the responsibility
+of the Python validation engine.
+
+Business rules that require more complex clinical
+interpretation remain in the application layer.
+
+## 9. Index Strategy
+
+| Table | Additional index columns |
+|---|---|
+| encounters | patient_id, start_datetime |
+| observations | patient_id, effective_datetime |
+| observations | encounter_id, patient_id |
+| conditions | patient_id, onset_datetime |
+| conditions | encounter_id, patient_id |
+| procedures | patient_id, start_datetime |
+| procedures | encounter_id, patient_id |
+| claims | patient_id, created_datetime |
+| explanation_of_benefits | patient_id, created_datetime |
+| explanation_of_benefits | claim_id, patient_id |
+
+Primary key and unique constraint indexes will not
+be duplicated unnecessarily.
+
+Index performance will be assessed using actual
+analytical query execution plans.
+
+## 10. Source Lineage
+
+Each core resource preserves:
+
+- source_file
+- source_entry_index
+- source_full_url
+
+Observation components inherit source lineage through
+their parent Observation.
+
+Source lineage metadata supports auditing,
+troubleshooting and reproducible processing.
+
+## 11. Loading Sequence
+
+1. patients
+2. encounters
+3. observations
+4. observation_components
+5. conditions
+6. procedures
+7. claims
+8. explanation_of_benefits
+
+Parent records must exist before dependent records
+are inserted.
+
+Automatic cascading deletions are not enabled.
+Any authorized deletion must respect dependencies.
+
+## 12. Database Design Readiness
+
+| Assessment | Result |
+|---|---:|
+| PostgreSQL connectivity | PASSED |
+| Tables verified | 8 |
+| Columns verified | 134 |
+| Records verified | 144,760 |
+| Populated typed values checked | 2,098,618 |
+| Invalid typed values | 0 |
+| Missing mandatory values | 0 |
+| Composite relationships verified | 97,462 |
+| Composite relationship violations | 0 |
+| Check constraint violations | 0 |
+
+All readiness assessments passed against the
+current Silver datasets.
+
+## 13. Scope and Limitations
+
+The finalized relational design covers seven core
+FHIR resource types and one derived component table.
+
+The remaining 17 resource types are retained in staging.
+
+The readiness assessments were performed in Python.
+Database-level enforcement will be tested after
+creating the PostgreSQL tables.
+
+## 14. Design Status
+
+The relational data model is finalized and ready
+for PostgreSQL DDL implementation on Day 16.

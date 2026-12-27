@@ -37,7 +37,7 @@
 ### Column Definitions
 
 | Column | Data type | Nullable | Key | Description |
-| --- | --- | --- | --- | --- |
+| --- | --- |---| --- | --- |
 | `encounter_id` | UUID | No | PK | Unique encounter identifier |
 | `patient_id` | UUID | No | FK | Patient identifier |
 | `status` | VARCHAR | No | | Encounter status |
@@ -51,7 +51,7 @@
 | `discharge_disposition` | TEXT | Yes | | Recorded discharge information |
 | `source_file` | TEXT | No | | Original JSON filename |
 | `source_entry_index` | INTEGER | No | | Source bundle entry position |
-| `source_full_url` | TEXT | Yes | | Original FHIR reference identity |
+| `source_full_url` | TEXT | No | | Original FHIR reference identity |
 
 ### Relationships
 
@@ -78,13 +78,13 @@
 ### Column Definitions
 
 | Column | Data type | Nullable | Key | Description |
-| --- | --- | --- | --- | --- |
+| --- | --- |---| --- | --- |
 | `observation_id` | UUID | No | PK | Unique observation identifier |
 | `patient_id` | UUID | No | FK | Associated patient |
-| `encounter_id` | UUID | Yes | FK | Associated encounter |
+| `encounter_id` | UUID | No | FK | Associated encounter |
 | `status` | VARCHAR | No | | Observation status |
 | `category` | JSONB | Yes | | Observation categories |
-| `code_coding` | JSONB | Yes | | Clinical coding information |
+| `code_coding` | JSONB | No | | Clinical coding information |
 | `code_text` | TEXT | Yes | | Observation description |
 | `effective_datetime` | TIMESTAMPTZ | No | | Time of observation |
 | `issued_datetime` | TIMESTAMPTZ | Yes | | Time result was issued |
@@ -98,7 +98,7 @@
 | `components` | JSONB | Yes | | Nested observation components |
 | `source_file` | TEXT | No | | Original JSON filename |
 | `source_entry_index` | INTEGER | No | | Source bundle entry position |
-| `source_full_url` | TEXT | Yes | | Original FHIR resource reference |
+| `source_full_url` | TEXT | No | | Original FHIR resource reference |
 
 ### Relationships
 
@@ -129,7 +129,7 @@
 |---|---|---|---|---|
 | `observation_id` | UUID | No | PK, FK | Parent Observation identifier |
 | `component_index` | INTEGER | No | PK | Original zero-based component position |
-| `code_coding` | JSONB | Yes | | Clinical component coding |
+| `code_coding` | JSONB | No | | Clinical component coding |
 | `code_text` | TEXT | Yes | | Component description |
 | `numeric_value` | NUMERIC | Yes | | Exact numeric measurement |
 | `numeric_unit` | VARCHAR | Yes | | Measurement unit |

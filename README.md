@@ -566,3 +566,41 @@ validation testing and pipeline reproducibility verification.
 
 Implement PostgreSQL relational database integration
 and load the validated Silver datasets.
+
+## Day 15 - Final Relational Data Model
+
+**Status:** Completed
+
+### Activities
+
+- Verified PostgreSQL connectivity and schema permissions.
+- Reconciled Silver schemas against the data dictionary.
+- Finalized PostgreSQL data types and nullability.
+- Designed primary and foreign key constraints.
+- Designed composite relationship constraints.
+- Established index strategy and parent-first loading order.
+- Finalized the entity relationship diagram.
+
+### Database Readiness Results
+
+| Metric | Result |
+|---|---:|
+| Tables | 8 |
+| Columns | 134 |
+| Records assessed | 144,760 |
+| Populated values verified | 2,098,618 |
+| Missing mandatory values | 0 |
+| Invalid typed values | 0 |
+| Composite relationships verified | 97,462 |
+| Composite relationship violations | 0 |
+| Check constraint violations | 0 |
+
+### Deliverables
+
+- `docs/entity_relationship_diagram.md`
+- Updated `docs/data_dictionary.md`
+
+### Next Phase
+
+Create PostgreSQL tables, primary keys, foreign keys,
+check constraints and supporting indexes.

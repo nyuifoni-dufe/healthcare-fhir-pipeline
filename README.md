@@ -647,3 +647,46 @@ check constraints and supporting indexes.
 
 Implement reusable PostgreSQL connectivity, transactional
 bulk loading and Silver-to-database reconciliation.
+
+## Day 17 - Transactional PostgreSQL Bulk Loading
+
+**Status:** Completed
+
+### Activities
+
+- Implemented reusable PostgreSQL connectivity.
+- Implemented Silver data type conversion.
+- Developed parameterized bulk insertion.
+- Loaded eight relational tables in dependency order.
+- Implemented automatic commit and rollback.
+- Verified individual committed database records.
+- Reconciled exact financial totals.
+- Tested database and application failure rollback.
+
+### Loading Results
+
+| Metric | Result |
+|---|---:|
+| Tables loaded | 8 |
+| Silver records | 144,760 |
+| Database records | 144,760 |
+| Matching records | 144,760 |
+| Missing records | 0 |
+| Unexpected records | 0 |
+| Mismatched records | 0 |
+| Financial variance | 0 |
+| Rollback scenarios passed | 2/2 |
+| Retained test records | 0 |
+
+### Deliverables
+
+- `scripts/database.py`
+- `scripts/load.py`
+- `scripts/verify_database_data.py`
+- `scripts/test_database_loading.py`
+- `docs/database_loading.md`
+
+### Next Phase
+
+Implement idempotent database loading using
+PostgreSQL ON CONFLICT and upsert operations.

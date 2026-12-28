@@ -872,3 +872,26 @@ Detailed documentation:
 Detailed report:
 [Week 3 Quality Assurance](docs/week_3_quality_report.md)
 
+## Gold Layer Dimensional Modeling
+
+The Gold layer implements a PostgreSQL fact constellation
+schema for healthcare analytics and business intelligence.
+
+### Implementation Summary
+
+- 5 dimension tables
+- 7 fact tables
+- 97 columns
+- 85 relational and validation constraints
+- 45 indexes
+- Independent Gold schema verification
+- Successful Silver pipeline regression testing
+
+The Gold layer is isolated within the `fhir_gold` schema.
+
+All Gold tables have been created and structurally verified.
+Data population will be implemented in the next development phase.
+
+For dimensional modeling details, see
+[Gold Data Model](docs/gold_data_model.md).
+

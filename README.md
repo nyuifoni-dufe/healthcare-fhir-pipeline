@@ -690,3 +690,44 @@ bulk loading and Silver-to-database reconciliation.
 
 Implement idempotent database loading using
 PostgreSQL ON CONFLICT and upsert operations.
+
+### Day 18: PostgreSQL Upserts and Idempotency
+
+- Implemented transactional PostgreSQL upserts.
+- Implemented primary and composite conflict key handling.
+- Introduced temporary staging tables.
+- Implemented insert, update, and unchanged record classification.
+- Implemented NULL-safe change detection.
+- Preserved existing records during partial dataset processing.
+- Integrated financial reconciliation into upsert transactions.
+- Passed nine upsert integration test scenarios.
+- Verified idempotency across two complete upsert executions.
+- Independently reconciled all 144,760 database records.
+- Confirmed zero missing, unexpected, or mismatched records.
+
+#### Execute PostgreSQL Upserts
+
+```powershell
+python -m scripts.load --execute --upsert --batch-size 500
+```
+
+#### Run Upsert Integration Tests
+
+```powershell
+python -m scripts.test_database_upserts
+```
+
+#### Results
+
+| Metric | Result |
+|---|---:|
+| Tables processed | 8 |
+| Records verified | 144760 |
+| Duplicate records introduced | 0 |
+| Data mismatches | 0 |
+| Integration scenarios passed | 9 |
+| Idempotency verification | PASSED |
+| Financial reconciliation | PASSED |
+
+Detailed documentation:
+[PostgreSQL Upserts and Idempotency](docs/database_upserts.md)

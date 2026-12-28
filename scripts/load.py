@@ -27,7 +27,7 @@ import csv
 import json
 
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from psycopg2.extras import Json
@@ -52,11 +52,14 @@ from scripts.verify_database_schema import (
     verify_columns,
     verify_constraints,
     verify_indexes,
-    verify_record_counts
+    verify_record_counts,
 )
 
 from scripts.verify_database_schema import (
     load_expected_schema
+)
+from scripts.verify_database_schema import (
+    PRIMARY_KEYS
 )
 
 
@@ -1040,13 +1043,1089 @@ def run_database_load(
     return inserted_counts
 
 # ==========================================================
-# 8. MAIN PIPELINE
+# UPSERT CONFLICT KEY CONFIGURATION
+# ==========================================================
+
+# Reuse independently verified primary key definitions.
+# This also supports the Observation component
+# composite primary key.
+
+CONFLICT_KEYS = {
+    table: columns
+    for table, columns in PRIMARY_KEYS.values()
+}
+
+
+# ==========================================================
+# CONSTRUCT QUALIFIED SQL COLUMN EXPRESSIONS
+# ==========================================================
+
+def qualified_columns(alias, columns):
+    """
+    Construct safely quoted SQL column expressions.
+
+    Example:
+        target.patient_id, target.gender
+    """
+
+    return sql.SQL(", ").join(
+        sql.SQL("{}.{}").format(
+            sql.Identifier(alias),
+            sql.Identifier(column)
+        )
+        for column in columns
+    )
+
+
+def build_key_relationship(
+    left_alias,
+    right_alias,
+    key_columns
+):
+    """
+    Construct a primary key equality relationship.
+
+    Supports both single-column and composite keys.
+    """
+
+    return sql.SQL(" AND ").join(
+        sql.SQL("{}.{} = {}.{}").format(
+            sql.Identifier(left_alias),
+            sql.Identifier(column),
+            sql.Identifier(right_alias),
+            sql.Identifier(column)
+        )
+        for column in key_columns
+    )
+
+# ==========================================================
+# CREATE TEMPORARY UPSERT STAGING TABLE
+# ==========================================================
+
+def create_upsert_staging_table(
+    cursor,
+    schema,
+    table,
+    key_columns
+):
+    """
+    Create a temporary table matching the target
+    PostgreSQL column definitions.
+
+    A primary key prevents duplicate incoming
+    resource identifiers.
+    """
+
+    # Generate a unique name for this loading operation.
+
+    staging_table = (
+        f"upsert_{table}_{uuid4().hex[:12]}"
+    )
+
+    target = sql.Identifier(
+        schema,
+        table
+    )
+
+    primary_key = sql.SQL(", ").join(
+        sql.Identifier(column)
+        for column in key_columns
+    )
+
+    query = sql.SQL(
+        """
+        CREATE TEMP TABLE {} (
+            LIKE {},
+            PRIMARY KEY ({})
+        )
+        ON COMMIT DROP;
+        """
+    ).format(
+        sql.Identifier(staging_table),
+        target,
+        primary_key
+    )
+
+    cursor.execute(query)
+
+    return staging_table
+
+
+# ==========================================================
+# BULK LOAD INCOMING RECORDS INTO TEMPORARY STAGING
+# ==========================================================
+
+def stage_upsert_records(
+    cursor,
+    staging_table,
+    column_names,
+    records,
+    batch_size
+):
+    """
+    Load incoming records into the temporary
+    PostgreSQL staging table.
+
+    Returns:
+        int: Number of staged records.
+    """
+
+    staging_identifier = sql.Identifier(
+        "pg_temp",
+        staging_table
+    )
+
+    insert_query = sql.SQL(
+        """
+        INSERT INTO {} ({})
+        VALUES %s
+        RETURNING 1
+        """
+    ).format(
+        staging_identifier,
+        sql.SQL(", ").join(
+            sql.Identifier(column)
+            for column in column_names
+        )
+    )
+
+    staged_count = 0
+
+    for batch in generate_batches(
+        records,
+        batch_size
+    ):
+
+        results = execute_values(
+            cursor,
+            insert_query,
+            batch,
+            page_size=len(batch),
+            fetch=True
+        )
+
+        actual_count = len(results)
+
+        if actual_count != len(batch):
+
+            raise ValueError(
+                "Temporary staging record count mismatch"
+            )
+
+        staged_count += actual_count
+
+    return staged_count
+
+# ==========================================================
+# CLASSIFY INCOMING UPSERT RECORDS
+# ==========================================================
+
+def classify_upsert_records(
+    cursor,
+    schema,
+    table,
+    staging_table,
+    key_columns,
+    update_columns
+):
+    """
+    Independently classify incoming records as:
+
+        New:
+            Primary key does not exist.
+
+        Changed:
+            Primary key exists, but values differ.
+
+        Unchanged:
+            Primary key and all values match.
+    """
+
+    target = sql.Identifier(
+        schema,
+        table
+    )
+
+    staging = sql.Identifier(
+        "pg_temp",
+        staging_table
+    )
+
+    relationship = build_key_relationship(
+        "target",
+        "incoming",
+        key_columns
+    )
+
+    # The first primary key column cannot be NULL
+    # for an existing target record.
+
+    target_key = sql.SQL("target.{}").format(
+        sql.Identifier(key_columns[0])
+    )
+
+    target_values = qualified_columns(
+        "target",
+        update_columns
+    )
+
+    incoming_values = qualified_columns(
+        "incoming",
+        update_columns
+    )
+
+    # IS DISTINCT FROM provides NULL-safe comparison.
+    # It treats two NULL values as equivalent.
+
+    difference = sql.SQL(
+        "ROW({}) IS DISTINCT FROM ROW({})"
+    ).format(
+        target_values,
+        incoming_values
+    )
+
+    query = sql.SQL(
+        """
+        SELECT
+            COUNT(*),
+
+            COUNT(*) FILTER (
+                WHERE {} IS NULL
+            ),
+
+            COUNT(*) FILTER (
+                WHERE {} IS NOT NULL
+                  AND ({})
+            ),
+
+            COUNT(*) FILTER (
+                WHERE {} IS NOT NULL
+                  AND NOT ({})
+            )
+
+        FROM {} AS incoming
+
+        LEFT JOIN {} AS target
+            ON {};
+        """
+    ).format(
+        target_key,
+        target_key,
+        difference,
+        target_key,
+        difference,
+        staging,
+        target,
+        relationship
+    )
+
+    cursor.execute(query)
+
+    (
+        source_count,
+        inserted_count,
+        updated_count,
+        unchanged_count
+    ) = cursor.fetchone()
+
+    if source_count != (
+        inserted_count
+        + updated_count
+        + unchanged_count
+    ):
+
+        raise ValueError(
+            f"{table}: Upsert classification failed"
+        )
+
+    return {
+        "source": source_count,
+        "inserted": inserted_count,
+        "updated": updated_count,
+        "unchanged": unchanged_count
+    }
+
+# ==========================================================
+# EXECUTE PARAMETERIZED POSTGRESQL UPSERT
+# ==========================================================
+
+def execute_upsert(
+    cursor,
+    schema,
+    table,
+    staging_table,
+    column_names,
+    key_columns,
+    update_columns
+):
+    """
+    Insert new records and update changed records.
+
+    Identical existing records remain unchanged.
+    """
+
+    target = sql.Identifier(
+        schema,
+        table
+    )
+
+    staging = sql.Identifier(
+        "pg_temp",
+        staging_table
+    )
+
+    insert_columns = sql.SQL(", ").join(
+        sql.Identifier(column)
+        for column in column_names
+    )
+
+    incoming_columns = qualified_columns(
+        "incoming",
+        column_names
+    )
+
+    conflict_columns = sql.SQL(", ").join(
+        sql.Identifier(column)
+        for column in key_columns
+    )
+
+    # Primary key values are excluded from updates.
+
+    assignments = sql.SQL(", ").join(
+        sql.SQL("{} = EXCLUDED.{}").format(
+            sql.Identifier(column),
+            sql.Identifier(column)
+        )
+        for column in update_columns
+    )
+
+    target_values = qualified_columns(
+        "target",
+        update_columns
+    )
+
+    excluded_values = sql.SQL(", ").join(
+        sql.SQL("EXCLUDED.{}").format(
+            sql.Identifier(column)
+        )
+        for column in update_columns
+    )
+
+    query = sql.SQL(
+        """
+        WITH affected AS (
+
+            INSERT INTO {} AS target ({})
+
+            SELECT {}
+            FROM {} AS incoming
+            WHERE TRUE
+
+            ON CONFLICT ({})
+            DO UPDATE SET {}
+
+            WHERE ROW({})
+                IS DISTINCT FROM ROW({})
+
+            RETURNING 1
+
+        )
+
+        SELECT COUNT(*)
+        FROM affected;
+        """
+    ).format(
+        target,
+        insert_columns,
+        incoming_columns,
+        staging,
+        conflict_columns,
+        assignments,
+        target_values,
+        excluded_values
+    )
+
+    cursor.execute(query)
+
+    # RETURNING includes inserted and updated rows.
+    # Unchanged rows are not returned.
+
+    affected_count = cursor.fetchone()[0]
+
+    return affected_count
+
+# ==========================================================
+# VERIFY UPSERTED RECORD VALUES
+# ==========================================================
+
+def verify_upserted_records(
+    cursor,
+    schema,
+    table,
+    staging_table,
+    key_columns,
+    update_columns
+):
+    """
+    Verify that all incoming records now exist
+    in PostgreSQL with matching column values.
+    """
+
+    relationship = build_key_relationship(
+        "target",
+        "incoming",
+        key_columns
+    )
+
+    target_values = qualified_columns(
+        "target",
+        update_columns
+    )
+
+    incoming_values = qualified_columns(
+        "incoming",
+        update_columns
+    )
+
+    query = sql.SQL(
+        """
+        SELECT COUNT(*)
+
+        FROM {} AS incoming
+
+        JOIN {} AS target
+            ON {}
+
+        WHERE ROW({})
+            IS NOT DISTINCT FROM ROW({});
+        """
+    ).format(
+        sql.Identifier("pg_temp", staging_table),
+        sql.Identifier(schema, table),
+        relationship,
+        target_values,
+        incoming_values
+    )
+
+    cursor.execute(query)
+
+    return cursor.fetchone()[0]
+
+# ==========================================================
+# VERIFY UPSERT FINANCIAL TOTALS
+# ==========================================================
+
+def reconcile_upsert_financial_totals(
+    cursor,
+    schema,
+    table,
+    staging_table,
+    key_columns
+):
+    """
+    Compare incoming financial totals against the
+    corresponding upserted database records.
+
+    Reconciliation considers incoming records only,
+    allowing unrelated existing records to be retained.
+    """
+
+    if table not in FINANCIAL_COLUMNS:
+
+        return
+
+    amount_column, currency_column = (
+        FINANCIAL_COLUMNS[table]
+    )
+
+    staging = sql.Identifier(
+        "pg_temp",
+        staging_table
+    )
+
+    target = sql.Identifier(
+        schema,
+        table
+    )
+
+    # Calculate incoming monetary totals.
+
+    source_query = sql.SQL(
+        """
+        SELECT {}, SUM({})
+        FROM {}
+        WHERE {} IS NOT NULL
+        GROUP BY {};
+        """
+    ).format(
+        sql.Identifier(currency_column),
+        sql.Identifier(amount_column),
+        staging,
+        sql.Identifier(amount_column),
+        sql.Identifier(currency_column)
+    )
+
+    cursor.execute(source_query)
+
+    source_totals = dict(
+        cursor.fetchall()
+    )
+
+    # Match the incoming primary keys to their
+    # corresponding committed-target values.
+
+    relationship = build_key_relationship(
+        "target",
+        "incoming",
+        key_columns
+    )
+
+    target_query = sql.SQL(
+        """
+        SELECT
+            target.{},
+            SUM(target.{})
+
+        FROM {} AS incoming
+
+        JOIN {} AS target
+            ON {}
+
+        WHERE target.{} IS NOT NULL
+
+        GROUP BY target.{};
+        """
+    ).format(
+        sql.Identifier(currency_column),
+        sql.Identifier(amount_column),
+        staging,
+        target,
+        relationship,
+        sql.Identifier(amount_column),
+        sql.Identifier(currency_column)
+    )
+
+    cursor.execute(target_query)
+
+    database_totals = dict(
+        cursor.fetchall()
+    )
+
+    if source_totals != database_totals:
+
+        raise ValueError(
+            f"{table}: Upsert financial reconciliation failed"
+        )
+
+    print(f"\n--- {table.upper()} Financial Reconciliation ---")
+
+    for currency in sorted(source_totals):
+
+        print(
+            f"{currency} incoming total: "
+            f"{source_totals[currency]}"
+        )
+
+        print(
+            f"{currency} database total: "
+            f"{database_totals[currency]}"
+        )
+
+        print(
+            f"{currency} financial variance: 0"
+        )
+
+    print("Upsert financial reconciliation: PASSED")
+
+# ==========================================================
+# REUSABLE TABLE UPSERT PIPELINE
+# ==========================================================
+
+def upsert_table(
+    cursor,
+    schema,
+    table,
+    columns,
+    batch_size,
+    records=None
+):
+    """
+    Execute the complete upsert process for one table.
+
+    Responsibilities:
+        1. Lock the target table.
+        2. Create temporary staging.
+        3. Load incoming records.
+        4. Classify record changes.
+        5. Execute PostgreSQL upsert.
+        6. Verify affected records.
+        7. Reconcile final record counts.
+    """
+
+    if batch_size <= 0:
+
+        raise ValueError(
+            "Batch size must be greater than zero"
+        )
+
+    column_names = [
+        column["column_name"]
+        for column in columns
+    ]
+
+    key_columns = CONFLICT_KEYS[table]
+
+    update_columns = [
+        column
+        for column in column_names
+        if column not in key_columns
+    ]
+
+    # Prevent concurrent database writers from
+    # changing the classification results.
+
+    cursor.execute(
+        sql.SQL(
+            "LOCK TABLE {} "
+            "IN SHARE ROW EXCLUSIVE MODE"
+        ).format(
+            sql.Identifier(schema, table)
+        )
+    )
+
+    count_query = sql.SQL(
+        "SELECT COUNT(*) FROM {}"
+    ).format(
+        sql.Identifier(schema, table)
+    )
+
+    cursor.execute(count_query)
+
+    original_count = cursor.fetchone()[0]
+
+    # Create temporary staging.
+
+    staging_table = create_upsert_staging_table(
+        cursor,
+        schema,
+        table,
+        key_columns
+    )
+
+    # Use Silver records by default. An optional
+    # record iterator supports isolated testing.
+
+    if records is None:
+
+        records = read_converted_rows(
+            table,
+            columns
+        )
+
+    staged_count = stage_upsert_records(
+        cursor,
+        staging_table,
+        column_names,
+        records,
+        batch_size
+    )
+
+    # Classify incoming records before modification.
+
+    statistics = classify_upsert_records(
+        cursor,
+        schema,
+        table,
+        staging_table,
+        key_columns,
+        update_columns
+    )
+
+    if staged_count != statistics["source"]:
+
+        raise ValueError(
+            f"{table}: Staging reconciliation failed"
+        )
+
+    # Insert new records and update changed records.
+
+    affected_count = execute_upsert(
+        cursor,
+        schema,
+        table,
+        staging_table,
+        column_names,
+        key_columns,
+        update_columns
+    )
+
+    expected_affected = (
+        statistics["inserted"]
+        + statistics["updated"]
+    )
+
+    if affected_count != expected_affected:
+
+        raise ValueError(
+            f"{table}: Affected record count mismatch"
+        )
+
+    # Verify every submitted record now matches
+    # its corresponding database record.
+
+    verified_count = verify_upserted_records(
+        cursor,
+        schema,
+        table,
+        staging_table,
+        key_columns,
+        update_columns
+    )
+
+    if verified_count != staged_count:
+
+        raise ValueError(
+            f"{table}: Post-upsert verification failed"
+        )
+
+    # Existing records are retained. Only inserted
+    # records should increase the database count.
+
+    cursor.execute(count_query)
+
+    final_count = cursor.fetchone()[0]
+
+    expected_final = (
+        original_count
+        + statistics["inserted"]
+    )
+
+    if final_count != expected_final:
+
+        raise ValueError(
+            f"{table}: Final database count mismatch"
+        )
+
+    statistics["original"] = original_count
+
+    statistics["final"] = final_count
+
+    statistics["verified"] = verified_count
+
+    # Reconcile incoming financial values before removing
+    # the temporary staging table.
+
+    reconcile_upsert_financial_totals(
+        cursor,
+        schema,
+        table,
+        staging_table,
+        key_columns
+    )
+
+    # Remove only the temporary staging table.
+    # Permanent target tables are never dropped.
+
+    cursor.execute(
+        sql.SQL("DROP TABLE {}").format(
+            sql.Identifier(
+                "pg_temp",
+                staging_table
+            )
+        )
+    )
+
+    print(f"\n--- {table.upper()} UPSERT ---")
+
+    print("Source records:", statistics["source"])
+
+    print("Inserted records:", statistics["inserted"])
+
+    print("Updated records:", statistics["updated"])
+
+    print("Unchanged records:", statistics["unchanged"])
+
+    print("Affected records:", affected_count)
+
+    print("Verified records:", verified_count)
+
+    print("Final database records:", final_count)
+
+    print("Table upsert reconciliation: PASSED")
+
+    return statistics
+
+# ==========================================================
+# IMPLEMENT COMPLETE TRANSACTIONAL UPSERT PIPELINE
+# ==========================================================
+
+def run_database_upsert(
+    expected_schema,
+    source_counts,
+    source_fingerprints,
+    batch_size
+):
+    """
+    Execute upserts across all eight healthcare tables.
+
+    The complete operation is performed within
+    one database transaction.
+    """
+
+    config = get_database_config()
+
+    schema = config["schema"]
+
+    upsert_results = {}
+
+    print("\n--- PostgreSQL Upsert Pipeline ---")
+
+    print("Batch size:", batch_size)
+
+    print("Loading mode: UPSERT")
+
+    with database_transaction() as connection:
+
+        with connection.cursor() as cursor:
+
+            # Prevent indefinite waiting for database locks.
+
+            cursor.execute(
+                "SET LOCAL lock_timeout = '10s'"
+            )
+
+            # Lock all target tables in dependency order.
+
+            target_tables = sql.SQL(", ").join(
+                sql.Identifier(schema, table)
+                for table in LOAD_ORDER
+            )
+
+            cursor.execute(
+                sql.SQL(
+                    "LOCK TABLE {} "
+                    "IN SHARE ROW EXCLUSIVE MODE"
+                ).format(target_tables)
+            )
+
+            # Verify the existing database schema.
+
+            verify_tables(
+                cursor,
+                schema,
+                expected_schema
+            )
+
+            verify_columns(
+                cursor,
+                schema,
+                expected_schema
+            )
+
+            verify_constraints(
+                cursor,
+                schema
+            )
+
+            verify_indexes(
+                cursor,
+                schema
+            )
+
+            # Execute parent-first upserts.
+
+            for table in LOAD_ORDER:
+
+                result = upsert_table(
+                    cursor=cursor,
+                    schema=schema,
+                    table=table,
+                    columns=expected_schema[table],
+                    batch_size=batch_size
+                )
+
+                # Reconcile incoming records against
+                # pre-load validation counts.
+
+                if result["source"] != source_counts[table]:
+
+                    raise ValueError(
+                        f"{table}: Source count mismatch"
+                    )
+
+                upsert_results[table] = result
+
+            # ----------------------------------------------
+            # Calculate aggregate upsert statistics
+            # ----------------------------------------------
+
+            total_source = sum(
+                result["source"]
+                for result in upsert_results.values()
+            )
+
+            total_inserted = sum(
+                result["inserted"]
+                for result in upsert_results.values()
+            )
+
+            total_updated = sum(
+                result["updated"]
+                for result in upsert_results.values()
+            )
+
+            total_unchanged = sum(
+                result["unchanged"]
+                for result in upsert_results.values()
+            )
+
+            total_original = sum(
+                result["original"]
+                for result in upsert_results.values()
+            )
+
+            total_final = sum(
+                result["final"]
+                for result in upsert_results.values()
+            )
+
+            total_verified = sum(
+                result["verified"]
+                for result in upsert_results.values()
+            )
+
+            # Existing records absent from incoming
+            # files are retained.
+
+            total_retained = sum(
+                result["original"]
+                - result["updated"]
+                - result["unchanged"]
+                for result in upsert_results.values()
+            )
+
+            # ----------------------------------------------
+            # Verify overall record classification
+            # ----------------------------------------------
+
+            if total_source != (
+                total_inserted
+                + total_updated
+                + total_unchanged
+            ):
+
+                raise ValueError(
+                    "Overall upsert classification mismatch"
+                )
+
+            if total_verified != total_source:
+
+                raise ValueError(
+                    "Overall upsert verification failed"
+                )
+
+            # Only newly inserted records increase
+            # the committed database inventory.
+
+            if total_final != (
+                total_original + total_inserted
+            ):
+
+                raise ValueError(
+                    "Overall database count mismatch"
+                )
+
+            # Verify incoming records plus retained
+            # existing records equal final inventory.
+
+            if total_final != (
+                total_source + total_retained
+            ):
+
+                raise ValueError(
+                    "Existing-record retention mismatch"
+                )
+
+            # ----------------------------------------------
+            # Verify final database counts independently
+            # ----------------------------------------------
+
+            actual_database_count = verify_record_counts(
+                cursor,
+                schema,
+                expected_schema,
+                expect_empty=False
+            )
+
+            if actual_database_count != total_final:
+
+                raise ValueError(
+                    "Final database reconciliation failed"
+                )
+
+            # ----------------------------------------------
+            # Verify Silver source file integrity
+            # ----------------------------------------------
+
+            if (
+                get_source_fingerprints()
+                != source_fingerprints
+            ):
+
+                raise ValueError(
+                    "Silver files changed during upsert"
+                )
+
+            print("\nSource file integrity: PASSED")
+
+            print("Pre-commit upsert reconciliation: PASSED")
+
+    # The complete transaction has been committed.
+
+    print("\n--- PostgreSQL Upsert Summary ---")
+
+    print("Tables processed:", len(upsert_results))
+
+    print("Incoming records:", total_source)
+
+    print("Original database records:", total_original)
+
+    print("Inserted records:", total_inserted)
+
+    print("Updated records:", total_updated)
+
+    print("Unchanged records:", total_unchanged)
+
+    print("Retained existing records:", total_retained)
+
+    print("Verified incoming records:", total_verified)
+
+    print("Final database records:", total_final)
+
+    print("Database transaction: COMMITTED")
+
+    print("Database connection closed.")
+
+    print("Overall PostgreSQL upsert: PASSED")
+
+    return upsert_results
+
+# ==========================================================
+# MAIN PIPELINE
 # ==========================================================
 
 def main():
     """
-    Execute pre-load validation or transactional
-    PostgreSQL bulk loading.
+    Execute one of three loading operations:
+
+        Default:
+            Pre-load validation only.
+
+        --execute:
+            Initial empty-table loading.
+
+        --execute --upsert:
+            Insert new and update changed records.
     """
 
     parser = argparse.ArgumentParser(
@@ -1056,7 +2135,13 @@ def main():
     parser.add_argument(
         "--execute",
         action="store_true",
-        help="Execute the actual PostgreSQL bulk load"
+        help="Execute actual PostgreSQL loading"
+    )
+
+    parser.add_argument(
+        "--upsert",
+        action="store_true",
+        help="Enable idempotent upsert loading"
     )
 
     parser.add_argument(
@@ -1068,15 +2153,23 @@ def main():
 
     args = parser.parse_args()
 
+    # Validate command-line options.
+
     if args.batch_size <= 0:
 
         parser.error(
             "Batch size must be greater than zero"
         )
 
+    if args.upsert and not args.execute:
+
+        parser.error(
+            "--upsert requires --execute"
+        )
+
     expected_schema = load_expected_schema()
 
-    # Capture source hashes before pre-load validation.
+    # Capture source fingerprints before validation.
 
     fingerprints = (
         get_source_fingerprints()
@@ -1088,7 +2181,7 @@ def main():
         expected_schema
     )
 
-    # Default execution is a read-only validation.
+    # Default mode performs validation only.
 
     if not args.execute:
 
@@ -1098,21 +2191,32 @@ def main():
 
         return
 
-    # Execute the actual database loading operation.
-
     try:
 
-        run_database_load(
-            expected_schema=expected_schema,
-            source_counts=source_counts,
-            source_fingerprints=fingerprints,
-            batch_size=args.batch_size
-        )
+        if args.upsert:
+
+            # Execute idempotent upsert loading.
+
+            run_database_upsert(
+                expected_schema=expected_schema,
+                source_counts=source_counts,
+                source_fingerprints=fingerprints,
+                batch_size=args.batch_size
+            )
+
+        else:
+
+            # Preserve the original empty-table
+            # initial loading functionality.
+
+            run_database_load(
+                expected_schema=expected_schema,
+                source_counts=source_counts,
+                source_fingerprints=fingerprints,
+                batch_size=args.batch_size
+            )
 
     except psycopg2.Error as error:
-
-        # Avoid printing database record contents
-        # that may appear in database error messages.
 
         raise RuntimeError(
             f"Database loading failed. "

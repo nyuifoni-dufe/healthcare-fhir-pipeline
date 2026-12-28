@@ -731,3 +731,56 @@ python -m scripts.test_database_upserts
 
 Detailed documentation:
 [PostgreSQL Upserts and Idempotency](docs/database_upserts.md)
+
+### Day 19: Incremental Ingestion and Source File Tracking
+
+- Created a dedicated PostgreSQL operational metadata schema.
+- Implemented least-privilege source tracking permissions.
+- Implemented SHA-256 source file fingerprinting.
+- Implemented new, modified, unchanged, retry, and missing
+  file classifications.
+- Implemented processing attempt and checkpoint management.
+- Implemented failed checkpoint preservation and retry logic.
+- Implemented PostgreSQL advisory locking.
+- Implemented live Bronze-to-Staging reconciliation.
+- Integrated incremental execution with existing Silver
+  transformations and transactional PostgreSQL upserts.
+- Passed 30 incremental integration checks.
+- Successfully registered 114 source file checkpoints.
+- Verified that repeat execution skips all unchanged files.
+- Independently reconciled all 144760 healthcare records.
+
+#### Incremental File Assessment
+
+```powershell
+python -m scripts.incremental
+```
+
+#### Execute Incremental Processing
+
+```powershell
+python -m scripts.run_incremental --execute --batch-size 500
+```
+
+#### Integration Testing
+
+```powershell
+python -m scripts.test_incremental
+```
+
+#### Results
+
+| Metric | Result |
+|---|---:|
+| Source files tracked | 114 |
+| Successful checkpoints | 114 |
+| Failed checkpoints | 0 |
+| Unchanged files skipped | 114 |
+| Integration checks passed | 30 |
+| Staging records verified | 161528 |
+| PostgreSQL records verified | 144760 |
+| Incremental idempotency | PASSED |
+| Financial reconciliation | PASSED |
+
+Detailed documentation:
+[Incremental Ingestion](docs/incremental_ingestion.md)

@@ -51,6 +51,9 @@ from scripts.verify_database_data import (
 )
 
 from scripts.load import get_source_fingerprints
+from contextlib import nullcontext
+
+from scripts.pipeline_logging import PipelineRun
 
 
 # ============================================================
@@ -107,40 +110,57 @@ def acquire_pipeline_lock(connection):
         )
 
     print("Incremental execution lock: ACQUIRED")
+def stage_context(run, stage_name):
+    """
+    Provide structured stage logging when a PipelineRun
+    instance is supplied.
 
+    Otherwise, provide an ordinary context manager to
+    preserve compatibility with standalone execution.
+    """
+
+    if run is None:
+        return nullcontext({})
+
+    return run.stage(stage_name)
 
 # ============================================================
 # Pipeline Stage Execution
 # ============================================================
 
-def run_pipeline_stage(module_name, *arguments):
+def run_pipeline_stage(
+    module_name,
+    *arguments,
+    run=None,
+):
     """
-    Execute an existing pipeline module using the current
-    Python virtual environment.
-
-    Stop processing if the module returns a non-zero
-    execution status.
+    Execute an existing pipeline module and record its
+    execution status and duration.
     """
 
-    print(
-        f"\n--- Executing {module_name} ---",
-        flush=True,
-    )
+    stage_name = module_name.rsplit(".", 1)[-1]
 
-    command = [
-        sys.executable,
-        "-m",
-        module_name,
-        *arguments,
-    ]
+    with stage_context(run, stage_name):
 
-    subprocess.run(
-        command,
-        cwd=PROJECT_ROOT,
-        check=True,
-    )
+        print(
+            f"\n--- Executing {module_name} ---",
+            flush=True,
+        )
 
-    print(f"{module_name}: PASSED")
+        command = [
+            sys.executable,
+            "-m",
+            module_name,
+            *arguments,
+        ]
+
+        subprocess.run(
+            command,
+            cwd=PROJECT_ROOT,
+            check=True,
+        )
+
+        print(f"{module_name}: PASSED")
 
 
 # ============================================================
@@ -275,168 +295,336 @@ def verify_existing_keys_retained(connection):
 # Complete Snapshot Refresh
 # ============================================================
 
-def refresh_source_snapshot():
+def refresh_source_snapshot(run=None):
     """
-    Refresh the complete source snapshot when incremental
-    processing is required.
-
-    Complete refreshes preserve cross-file resource
-    dependencies and the existing relational model.
+    Refresh the complete source snapshot and log
+    individual processing stages.
     """
 
-    # Validate the current Bronze file structure.
-    load_expected_lineage()
+    # Validate the current Bronze source structure.
+    with stage_context(
+        run,
+        "source_structure_validation",
+    ):
 
-    # Refresh Bronze-to-Staging extraction.
+        load_expected_lineage()
+
+    # Execute Bronze-to-Staging extraction.
     run_pipeline_stage(
-        "scripts.json_to_table"
+        "scripts.json_to_table",
+        run=run,
     )
 
-    # Independently verify the current staging dataset.
+    # Verify live staging records.
     run_pipeline_stage(
-        "scripts.verify_incremental_staging"
+        "scripts.verify_incremental_staging",
+        run=run,
     )
 
-    # Execute Silver transformations in dependency order.
+    # Execute and log each Silver transformation.
     for module_name in TRANSFORMATION_MODULES:
 
-        run_pipeline_stage(module_name)
+        run_pipeline_stage(
+            module_name,
+            run=run,
+        )
 
-    # Independently reconcile Silver data.
+    # Independently verify Silver data.
     run_pipeline_stage(
-        "scripts.verify_silver"
+        "scripts.verify_silver",
+        run=run,
     )
 
     print("\nSnapshot refresh: PASSED")
+
+# ============================================================
+# Skipped Processing Stages
+# ============================================================
+
+def log_skipped_processing(run):
+    """
+    Record all processing stages that were skipped because
+    no source files required processing.
+    """
+
+    if run is None:
+        return
+
+    processing_stages = (
+        "checkpoint_registration",
+        "source_structure_validation",
+        "json_to_table",
+        "verify_incremental_staging",
+        *(
+            module_name.rsplit(".", 1)[-1]
+            for module_name in TRANSFORMATION_MODULES
+        ),
+        "verify_silver",
+        "existing_key_preservation",
+        "pre_load_integrity",
+        "load",
+        "verify_database_data",
+        "post_load_integrity",
+        "checkpoint_completion",
+    )
+
+    for stage_name in processing_stages:
+
+        run.skip_stage(
+            stage_name,
+            reason_code="NO_PENDING_FILES",
+        )
 
 
 # ============================================================
 # Incremental Pipeline Execution
 # ============================================================
 
-def execute_incremental_pipeline(batch_size):
+def execute_incremental_pipeline(
+    batch_size,
+    run=None,
+):
     """
-    Identify pending files and execute the incremental
-    processing lifecycle.
+    Execute incremental processing with optional structured
+    pipeline logging and stage-level execution metrics.
     """
 
-    connection = get_connection(read_only=False)
+    connection = None
 
     try:
 
-        # Prevent overlapping incremental pipeline executions.
-        acquire_pipeline_lock(connection)
+        # ====================================================
+        # Database Connection
+        # ====================================================
 
-        # Discover current source files.
-        manifest = build_source_manifest()
+        with stage_context(
+            run,
+            "database_connection",
+        ):
 
-        report_source_manifest(manifest)
+            connection = get_connection(
+                read_only=False
+            )
 
-        # Retrieve existing source processing checkpoints.
-        with connection:
 
-            with connection.cursor() as cursor:
+        # ====================================================
+        # Pipeline Execution Lock
+        # ====================================================
 
-                tracking_records = load_tracking_records(
-                    cursor
+        with stage_context(
+            run,
+            "execution_lock",
+        ):
+
+            acquire_pipeline_lock(connection)
+
+
+        # ====================================================
+        # Incremental Source Assessment
+        # ====================================================
+
+        with stage_context(
+            run,
+            "source_assessment",
+        ) as metrics:
+
+            # Discover and fingerprint source files.
+            manifest = build_source_manifest()
+
+            report_source_manifest(manifest)
+
+            # Retrieve PostgreSQL source checkpoints.
+            with connection:
+
+                with connection.cursor() as cursor:
+
+                    tracking_records = (
+                        load_tracking_records(cursor)
+                    )
+
+            # Classify current source files.
+            classifications = classify_source_files(
+                manifest,
+                tracking_records,
+            )
+
+            verify_classifications(
+                manifest,
+                classifications,
+            )
+
+            pending_files = select_pending_files(
+                manifest,
+                classifications,
+            )
+
+            report_incremental_assessment(
+                manifest,
+                tracking_records,
+                classifications,
+                pending_files,
+            )
+
+            # Record operational source metrics.
+            metrics.update({
+                "source_files": len(manifest),
+                "tracked_files": len(tracking_records),
+                "new_files": len(classifications["NEW"]),
+                "modified_files": len(classifications["MODIFIED"]),
+                "unchanged_files": len(classifications["UNCHANGED"]),
+                "retry_files": len(classifications["RETRY"]),
+                "missing_files": len(classifications["MISSING"]),
+                "pending_files": len(pending_files),
+            })
+
+            if run is not None:
+
+                run.metrics.update(metrics)
+
+            # Missing files require investigation.
+            if classifications["MISSING"]:
+                raise RuntimeError(
+                    "Missing source files require investigation."
                 )
 
-        # Classify current source files.
-        classifications = classify_source_files(
-            manifest,
-            tracking_records,
-        )
+            # Preserve existing extractor compatibility.
+            if any("/" in name for name in manifest):
+                raise RuntimeError(
+                    "Nested Bronze source files are not supported."
+                )
 
-        verify_classifications(
-            manifest,
-            classifications,
-        )
 
-        pending_files = select_pending_files(
-            manifest,
-            classifications,
-        )
+        # ====================================================
+        # Source Manifest Verification
+        # ====================================================
 
-        report_incremental_assessment(
-            manifest,
-            tracking_records,
-            classifications,
-            pending_files,
-        )
-
-        # Missing source files require investigation because
-        # the current pipeline does not implement deletions.
-        if classifications["MISSING"]:
-            raise RuntimeError(
-                "Missing source files require investigation."
-            )
-
-        # Preserve compatibility with the existing extractor,
-        # which processes top-level Bronze files only.
-        if any("/" in name for name in manifest):
-            raise RuntimeError(
-                "Nested Bronze source files are not supported."
-            )
-
-        # Skip processing when every source file is unchanged.
-        if not pending_files:
+        with stage_context(
+            run,
+            "source_manifest_verification",
+        ):
 
             verify_source_manifest(manifest)
 
+
+        # ====================================================
+        # Unchanged Dataset Handling
+        # ====================================================
+
+        if not pending_files:
+
+            log_skipped_processing(run)
+
+            if run is not None:
+
+                run.metrics.update({
+                    "checkpointed_files": 0,
+                    "skipped_files": len(manifest),
+                    "snapshot_refreshed": False,
+                })
+
+                run.set_outcome("SKIPPED")
+
             print("\n--- Incremental Execution Summary ---")
             print("Files requiring processing: 0")
-            print(
-                f"Files skipped: "
-                f"{len(classifications['UNCHANGED'])}"
-            )
+            print(f"Files skipped: {len(manifest)}")
             print("Snapshot refresh: SKIPPED")
             print("PostgreSQL upsert: SKIPPED")
             print("Overall incremental execution: PASSED")
 
             return
 
-        # Register processing attempts in a committed transaction.
-        with connection:
 
-            with connection.cursor() as cursor:
+        # ====================================================
+        # Processing Lifecycle
+        # ====================================================
 
-                registered_attempts = register_pending_files(
-                    cursor,
-                    pending_files,
-                )
+        registered_attempts = {}
 
-        print(
-            f"\nProcessing attempts registered: "
-            f"{len(registered_attempts)}"
-        )
+        registration_committed = False
+
+        checkpoints_committed = False
 
         failure_code = "PROCESSING_FAILED"
 
         try:
 
-            # Verify that source files remain stable before
-            # starting extraction and transformation.
-            failure_code = "SOURCE_CHANGED"
+            # ================================================
+            # Register Processing Attempts
+            # ================================================
 
-            verify_source_manifest(manifest)
+            with stage_context(
+                run,
+                "checkpoint_registration",
+            ) as metrics:
 
-            # Refresh staging and Silver datasets.
+                with connection:
+
+                    with connection.cursor() as cursor:
+
+                        registered_attempts = (
+                            register_pending_files(
+                                cursor,
+                                pending_files,
+                            )
+                        )
+
+                registration_committed = True
+
+                metrics["registered_attempts"] = len(
+                    registered_attempts
+                )
+
+            print(
+                f"\nProcessing attempts registered: "
+                f"{len(registered_attempts)}"
+            )
+
+
+            # ================================================
+            # Snapshot Refresh
+            # ================================================
+
             failure_code = "VALIDATION_FAILED"
 
-            refresh_source_snapshot()
+            refresh_source_snapshot(run=run)
 
-            # Preserve previously committed database keys.
-            verify_existing_keys_retained(connection)
 
-            # Capture Silver fingerprints before database loading.
-            silver_fingerprints = get_source_fingerprints()
+            # ================================================
+            # Existing Database Key Preservation
+            # ================================================
 
-            # Recheck the original Bronze source manifest.
+            with stage_context(
+                run,
+                "existing_key_preservation",
+            ):
+
+                verify_existing_keys_retained(
+                    connection
+                )
+
+
+            # ================================================
+            # Pre-Load Integrity Verification
+            # ================================================
+
             failure_code = "SOURCE_CHANGED"
 
-            verify_source_manifest(manifest)
+            with stage_context(
+                run,
+                "pre_load_integrity",
+            ):
 
-            # Execute the existing transactional upsert loader.
+                silver_fingerprints = (
+                    get_source_fingerprints()
+                )
+
+                verify_source_manifest(manifest)
+
+
+            # ================================================
+            # Transactional PostgreSQL Upsert
+            # ================================================
+
             failure_code = "LOAD_FAILED"
 
             run_pipeline_stage(
@@ -445,89 +633,163 @@ def execute_incremental_pipeline(batch_size):
                 "--upsert",
                 "--batch-size",
                 str(batch_size),
+                run=run,
             )
 
-            # Independently reconcile committed PostgreSQL data.
+
+            # ================================================
+            # Independent Database Reconciliation
+            # ================================================
+
             failure_code = "RECONCILIATION_FAILED"
 
             run_pipeline_stage(
-                "scripts.verify_database_data"
+                "scripts.verify_database_data",
+                run=run,
             )
 
-            # Confirm that Silver files remained unchanged.
+
+            # ================================================
+            # Post-Load Source Integrity
+            # ================================================
+
             failure_code = "SOURCE_CHANGED"
 
-            if get_source_fingerprints() != silver_fingerprints:
-                raise RuntimeError(
-                    "Silver source files changed during processing."
-                )
+            with stage_context(
+                run,
+                "post_load_integrity",
+            ):
 
-            # Perform final Bronze source integrity verification.
-            verify_source_manifest(manifest)
-
-            # Only now register successful source checkpoints.
-            failure_code = "PROCESSING_FAILED"
-
-            with connection:
-
-                with connection.cursor() as cursor:
-
-                    successful_count = mark_pending_files_success(
-                        cursor,
-                        pending_files,
-                        registered_attempts,
+                if (
+                    get_source_fingerprints()
+                    != silver_fingerprints
+                ):
+                    raise RuntimeError(
+                        "Silver source files changed "
+                        "during processing."
                     )
 
-        except BaseException:
+                verify_source_manifest(manifest)
 
-            # Record failed processing attempts if possible.
-            # Previously successful checkpoints are preserved.
-            try:
+
+            # ================================================
+            # Successful Checkpoint Completion
+            # ================================================
+
+            failure_code = "PROCESSING_FAILED"
+
+            with stage_context(
+                run,
+                "checkpoint_completion",
+            ) as metrics:
 
                 with connection:
 
                     with connection.cursor() as cursor:
 
-                        failed_count = mark_pending_files_failed(
-                            cursor,
-                            pending_files,
-                            registered_attempts,
-                            failure_code,
+                        successful_count = (
+                            mark_pending_files_success(
+                                cursor,
+                                pending_files,
+                                registered_attempts,
+                            )
                         )
 
-                print(
-                    f"\nFailed processing attempts recorded: "
-                    f"{failed_count}"
+                checkpoints_committed = True
+
+                metrics["successful_checkpoints"] = (
+                    successful_count
                 )
 
-            except Exception:
+                if run is not None:
 
-                print(
-                    "Failure checkpoint could not be recorded. "
-                    "Inspect processing statuses before retrying."
-                )
+                    run.metrics.update({
+                        "checkpointed_files": successful_count,
+                        "snapshot_refreshed": True,
+                    })
+
+
+        # ====================================================
+        # Failure Recovery
+        # ====================================================
+
+        except BaseException:
+
+            # Mark failures only when processing registration
+            # was committed and successful checkpoints have
+            # not already been committed.
+            if (
+                registration_committed
+                and not checkpoints_committed
+            ):
+
+                try:
+
+                    with connection:
+
+                        with connection.cursor() as cursor:
+
+                            failed_count = (
+                                mark_pending_files_failed(
+                                    cursor,
+                                    pending_files,
+                                    registered_attempts,
+                                    failure_code,
+                                )
+                            )
+
+                    print(
+                        f"Failed processing attempts recorded: "
+                        f"{failed_count}"
+                    )
+
+                    if run is not None:
+
+                        run.metrics["failed_checkpoints"] = (
+                            failed_count
+                        )
+
+                except Exception:
+
+                    print(
+                        "Failure checkpoint could not be "
+                        "recorded. Inspect processing statuses."
+                    )
 
             print(f"Failure category: {failure_code}")
 
             print(
-                "Healthcare loading may already have committed. "
+                "Healthcare loading may have committed. "
                 "Use reconciliation and idempotent retry "
                 "to recover safely."
             )
 
             raise
 
-        # Successful checkpoints have now been committed.
+
+        # ====================================================
+        # Successful Execution Summary
+        # ====================================================
+
         print("\n--- Incremental Execution Summary ---")
 
-        print(f"Discovered source files: {len(manifest)}")
-        print(f"Files requiring processing: {len(pending_files)}")
         print(
-            f"Files skipped: "
+            f"Discovered source files: "
+            f"{len(manifest)}"
+        )
+
+        print(
+            f"Files requiring processing: "
+            f"{len(pending_files)}"
+        )
+
+        print(
+            f"Unchanged files not requiring new checkpoints: "
             f"{len(classifications['UNCHANGED'])}"
         )
 
         print(f"Successful source files: {successful_count}")
+
         print("Failed source files: 0")
         print("Snapshot refresh: PASSED")
         print("PostgreSQL upsert: PASSED")
@@ -535,14 +797,15 @@ def execute_incremental_pipeline(batch_size):
         print("Source checkpoint transaction: COMMITTED")
         print("Overall incremental execution: PASSED")
 
+
     finally:
 
-        # Closing the connection also releases the session lock.
-        connection.close()
+        if connection is not None:
 
-        print("\nDatabase connection closed.")
-        print("Incremental execution lock session closed.")
+            connection.close()
 
+            print("\nDatabase connection closed.")
+            print("Incremental execution lock session closed.")
 
 # ============================================================
 # Command-Line Interface
@@ -583,8 +846,11 @@ def main():
             "Batch size must be greater than zero."
         )
 
-    execute_incremental_pipeline(
-        args.batch_size
+    with PipelineRun(mode="EXECUTE") as run:
+
+        execute_incremental_pipeline(
+            args.batch_size,
+            run=run,
     )
 
 

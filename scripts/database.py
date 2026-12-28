@@ -101,46 +101,109 @@ def get_connection(password=None, read_only=False):
     """
     Establish a PostgreSQL database connection.
 
-    Parameters:
-        password (str):
-            Optional database password. If not supplied,
-            securely prompt the user.
+    Authentication modes:
+        prompt   - Interactive password authentication.
+        passfile - Non-interactive PostgreSQL password file.
 
-        read_only (bool):
-            Prevent database modifications when enabled.
-
-    Returns:
-        psycopg2 connection object.
+    An explicitly supplied password takes precedence.
     """
 
     config = get_database_config()
 
-    # Request credentials without displaying them
-    # in the terminal.
+    authentication_mode = os.getenv(
+        "FHIR_DB_AUTH",
+        "prompt",
+    ).strip().lower()
 
-    if password is None:
+    if authentication_mode not in (
+        "prompt",
+        "passfile",
+    ):
+        raise ValueError(
+            "Unsupported database authentication mode."
+        )
 
-        password = getpass(
+    # Configure common PostgreSQL connection parameters.
+    connection_parameters = {
+        "host": config["host"],
+        "port": config["port"],
+        "database": config["database"],
+        "user": config["user"],
+        "connect_timeout": 10,
+    }
+
+    # ========================================================
+    # Explicit Password Authentication
+    # ========================================================
+
+    if password is not None:
+
+        connection_parameters["password"] = password
+
+
+    # ========================================================
+    # Interactive Password Authentication
+    # ========================================================
+
+    elif authentication_mode == "prompt":
+
+        connection_parameters["password"] = getpass(
             "Enter PostgreSQL password: "
         )
 
+
+    # ========================================================
+    # Non-Interactive Password File Authentication
+    # ========================================================
+
+    elif authentication_mode == "passfile":
+
+        # Require an explicitly configured password file.
+        configured_passfile = os.getenv("PGPASSFILE")
+
+        if not configured_passfile:
+            raise RuntimeError(
+                "PostgreSQL password file is not configured."
+            )
+
+        passfile_path = Path(
+            configured_passfile
+        ).expanduser()
+
+        if not passfile_path.is_file():
+            raise RuntimeError(
+                "PostgreSQL password file was not found."
+            )
+
+        # Prevent an environment password from overriding
+        # the intended password-file authentication.
+        if "PGPASSWORD" in os.environ:
+            raise RuntimeError(
+                "Remove PGPASSWORD before using "
+                "password file authentication."
+            )
+
+        # PostgreSQL retrieves credentials from the file.
+        # The password itself is not passed by application code.
+        connection_parameters["passfile"] = str(
+            passfile_path.resolve()
+        )
+
+
+    # ========================================================
+    # Establish Database Connection
+    # ========================================================
+
     connection = psycopg2.connect(
-        host=config["host"],
-        port=config["port"],
-        database=config["database"],
-        user=config["user"],
-        password=password,
-        connect_timeout=10
+        **connection_parameters
     )
 
     try:
 
         # Disable autocommit to support transactions.
-
         connection.autocommit = False
 
-        # Apply read-only mode for verification operations.
-
+        # Apply read-only mode when requested.
         connection.set_session(
             readonly=read_only
         )

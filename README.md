@@ -923,3 +923,23 @@ with record count validation, financial reconciliation,
 SHA-256 fingerprints and an export manifest.
 
 Generated healthcare data files are excluded from Git.
+
+## Power BI Healthcare Analytics
+
+The reporting layer provides three interactive Power BI pages:
+
+- Healthcare Overview
+- Clinical Analytics
+- Financial Analytics
+
+### Reporting Summary
+
+- 12 imported Gold tables
+- 176357 analytical records
+- 21 active dimensional relationships
+- 12 validated DAX KPI measures
+- Dedicated read-only PostgreSQL reporting account
+- Independent SQL dashboard reconciliation
+
+See [Power BI Reporting](docs/power_bi_reporting.md)
+for implementation and validation details.

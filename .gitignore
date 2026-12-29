@@ -29,5 +29,8 @@ data/silver/*
 data/verify/*
 data/gold/*
 
+# Power BI reports containing imported healthcare data
+reports/*.pbix
+
 # Preserve folder structure
 !.gitkeep

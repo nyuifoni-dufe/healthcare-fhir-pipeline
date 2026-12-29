@@ -908,3 +908,18 @@ For dimensional modeling details, see
 For implementation details, see
 [Gold Transformation and Validation](docs/gold_transformation_and_validation.md).
 
+
+### Gold CSV Export
+
+In addition to PostgreSQL analytical tables, the pipeline
+supports exporting the Gold dataset to CSV files.
+
+Run:
+
+    python -m scripts.export_gold
+
+The export produces 12 CSV files containing 176357 records,
+with record count validation, financial reconciliation,
+SHA-256 fingerprints and an export manifest.
+
+Generated healthcare data files are excluded from Git.

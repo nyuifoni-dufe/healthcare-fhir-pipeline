@@ -139,3 +139,51 @@ Gold transformation, population, reconciliation and
 repeat-run content verification are complete.
 
 The analytical dataset is ready for Power BI development.
+
+## 13. Gold CSV Export
+
+The Gold layer supports both PostgreSQL analytical tables
+and validated CSV file exports.
+
+PostgreSQL remains the authoritative Gold data source.
+
+### Export Execution
+
+    python -m scripts.export_gold
+
+### Implementation Features
+
+- Read-only PostgreSQL transactions
+- Consistent database snapshots
+- Deterministic primary key ordering
+- UTF-8 CSV exports
+- Header and record count validation
+- Exact decimal financial reconciliation
+- SHA-256 file fingerprints
+- Export manifest generation
+
+### Export Validation Results
+
+| Metric | Result |
+|---|---:|
+| CSV files exported | 12 |
+| Dimension records | 31709 |
+| Fact records | 144648 |
+| Total exported records | 176357 |
+| Repeat-run fingerprint differences | 0 |
+| Verified manifest files | 12 |
+| Database records modified | 0 |
+
+Overall CSV export verification: PASSED.
+
+### Storage and Governance
+
+Generated CSV files and the export manifest are stored
+in data/gold/ and excluded from Git version control.
+
+The CSV files represent a point-in-time snapshot and must
+be regenerated after each Gold refresh.
+
+Files are published individually after validation, with
+the manifest published last. Publication of the entire
+directory is not atomic.

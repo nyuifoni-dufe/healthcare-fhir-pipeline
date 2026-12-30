@@ -943,3 +943,38 @@ The reporting layer provides three interactive Power BI pages:
 
 See [Power BI Reporting](docs/power_bi_reporting.md)
 for implementation and validation details.
+
+## Automated Data Quality Testing
+
+The pipeline includes a consolidated quality verification
+workflow covering:
+
+- Automated regression testing.
+- Source and Silver data integrity.
+- Gold schema and record reconciliation.
+- Clinical and claim dimension accuracy.
+- CSV manifest and SHA-256 verification.
+- Independent CSV-to-PostgreSQL content comparison.
+- Reporting account access controls.
+- Financial reconciliation.
+
+### Run Quality Verification
+
+```powershell
+powershell.exe -NoProfile -File .\scripts\run_quality_checks.ps1
+```
+
+### Validation Results
+
+| Metric | Result |
+|---|---:|
+| Regression tests passed | 33 |
+| Quality verification stages passed | 5/5 |
+| Silver records reconciled | 144,760 |
+| Gold CSV records verified | 176,357 |
+| Additional Gold quality checks passed | 10 |
+| Writable reporting tables | 0 |
+| Overall quality status | PASSED |
+
+See [Automated Data Quality Testing](docs/automated_data_quality_testing.md)
+for detailed validation results.

@@ -978,3 +978,18 @@ powershell.exe -NoProfile -File .\scripts\run_quality_checks.ps1
 
 See [Automated Data Quality Testing](docs/automated_data_quality_testing.md)
 for detailed validation results.
+## Rejected Record Reprocessing
+
+The pipeline supports controlled reprocessing of rejected
+Claim records with:
+
+- Explicit correction requests.
+- Source lineage preservation.
+- Duplicate prevention.
+- Financial reconciliation.
+- Repeatable recovery outputs.
+- Reprocessing audit reports.
+- 10 automated recovery regression tests.
+
+See [Rejected Record Reprocessing](docs/rejected_record_reprocessing.md)
+for implementation details and validation results.

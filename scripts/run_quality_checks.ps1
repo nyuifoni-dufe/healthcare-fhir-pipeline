@@ -1,6 +1,7 @@
 # ==========================================================
 # Healthcare FHIR Data Engineering Pipeline
 # Day 25: Automated Data Quality Testing
+# Day 26: Rejected Record Reprocessing Integration
 # ==========================================================
 
 $ErrorActionPreference = "Stop"
@@ -65,7 +66,14 @@ Push-Location $ProjectRoot
 
 try {
 
-    # Stage 1: Run existing automated regression tests.
+    # ------------------------------------------------------
+    # STAGE 1: AUTOMATED REGRESSION TESTING
+    #
+    # Silver validation: 12 tests
+    # Pipeline orchestration: 21 tests
+    # Rejected Claim reprocessing: 10 tests
+    # Total: 43 tests
+    # ------------------------------------------------------
 
     Invoke-QualityStage `
         -Name "Automated regression tests" `
@@ -75,14 +83,18 @@ try {
             "pytest",
             "-v",
             "tests/test_silver_validation.py",
-            "scripts/test_pipeline.py"
+            "scripts/test_pipeline.py",
+            "tests/test_reprocess_claims.py"
         )
 
     $SuccessfulStages++
 
 
-    # Stage 2: Validate Bronze, staging, Silver
-    # and PostgreSQL data.
+    # ------------------------------------------------------
+    # STAGE 2: END-TO-END PIPELINE VERIFICATION
+    #
+    # Validate Bronze, staging, Silver and PostgreSQL.
+    # ------------------------------------------------------
 
     Invoke-QualityStage `
         -Name "End-to-end pipeline verification" `
@@ -98,8 +110,12 @@ try {
     $SuccessfulStages++
 
 
-    # Stage 3: Validate the Gold schema, data reconciliation
-    # and additional Gold quality rules.
+    # ------------------------------------------------------
+    # STAGE 3: GOLD DATABASE QUALITY VERIFICATION
+    #
+    # Validate Gold schema, record reconciliation,
+    # financial totals and additional quality rules.
+    # ------------------------------------------------------
 
     Invoke-QualityStage `
         -Name "Gold database quality verification" `
@@ -122,7 +138,12 @@ try {
     $SuccessfulStages++
 
 
-    # Stage 4: Validate existing Gold CSV exports.
+    # ------------------------------------------------------
+    # STAGE 4: GOLD CSV QUALITY VERIFICATION
+    #
+    # Verify CSV structure, record counts, SHA-256
+    # fingerprints and PostgreSQL content reconciliation.
+    # ------------------------------------------------------
 
     Invoke-QualityStage `
         -Name "Gold CSV quality verification" `
@@ -135,8 +156,12 @@ try {
     $SuccessfulStages++
 
 
-    # Stage 5: Verify reporting permissions and
-    # produce reporting metrics for review.
+    # ------------------------------------------------------
+    # STAGE 5: REPORTING SECURITY AND METRICS
+    #
+    # Verify reporting account permissions and
+    # generate reporting metrics for comparison.
+    # ------------------------------------------------------
 
     Invoke-QualityStage `
         -Name "Reporting security and metrics verification" `
@@ -181,6 +206,11 @@ try {
 
 }
 
+
+# ==========================================================
+# 5. HANDLE FAILED QUALITY TESTS
+# ==========================================================
+
 catch {
 
     $Stopwatch.Stop()
@@ -195,6 +225,11 @@ catch {
     exit 1
 
 }
+
+
+# ==========================================================
+# 6. RESTORE ORIGINAL WORKING DIRECTORY
+# ==========================================================
 
 finally {
 
